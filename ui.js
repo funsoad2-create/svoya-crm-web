@@ -240,7 +240,7 @@ function overviewContent(){
   calendar:()=>sect('Финансовый календарь',financeCalendar(scoped)),
   forecast:()=>sect('Прогноз поступлений',forecastPanel(scoped)),
   alerts:()=>sect('Требуют внимания',reminders(6,scope==='mine')),
-  tasks:()=>sect('Мои открытые задачи',taskTable(S.tasks.filter(t=>!t.done&&t.owner===S.me.id)))
+  tasks:()=>taskSection('Мои открытые задачи',S.tasks.filter(t=>!t.done&&t.owner===S.me.id))
  };
  const toggles=(items,selected,action)=>`<div class="overview-switch" role="group" aria-label="${action==='homePeriod'?'Период':'Показатели'}" style="--segments:${Object.keys(items).length};--selected:${Object.keys(items).indexOf(selected)}"><span class="overview-slider" aria-hidden="true"></span>${Object.entries(items).map(([value,label])=>`<button class="${value===selected?'active':'ghost'}" aria-pressed="${value===selected}" data-act="${action}" data-id="${value}">${esc(label)}</button>`).join('')}</div>`;
  const pager=selected?`<div class="overview-date"><button class="ghost date-arrow" data-act="homeShift" data-id="-1" aria-label="Предыдущий период">‹</button><b>${esc(selected.label)}</b><button class="ghost date-arrow" data-act="homeShift" data-id="1" aria-label="Следующий период">›</button>${button('Сегодня','homeToday','','ghost')}</div>`:'';
@@ -401,11 +401,17 @@ function clientLinkList(c){
  }).join('');
 }
 function taskTable(rows){
- return table(['Задача','Клиент','Исполнитель','Срок','Статус'],rows.map(t=>{
-  const completion=t.done?'Выполнена':(t.owner===S.me.id||can('admin','lead')?button('Завершить','done',t.id):'Открыта');
-  const edit=can('admin','lead')&&t.inst===null?button('Изменить','editTask',t.id):'';
-  return [esc(journalText(t.title)),link(t.client),esc(uname(t.owner)),dt(t.due),`<div class="actions">${completion}${edit}</div>`];
+ return table(['Задача','Исполнитель','Срок','Статус','Действие'],rows.map(t=>{
+  const tone=t.done?'done':t.due&&t.due<S.date?'late':t.due===S.date?'today':'open';
+  const label={done:'Выполнена',late:'Просрочена',today:'Сегодня',open:'В работе'}[tone];
+  const finish=!t.done&&(t.owner===S.me.id||can('admin','lead'))?button('Завершить','done',t.id,'primary task-finish'):'';
+  const edit=can('admin','lead')&&t.inst===null?`<button class="ghost task-edit" data-act="editTask" data-id="${t.id}" aria-label="Изменить задачу" title="Изменить задачу"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>`:'';
+  return [`<div class="task-title"><b>${esc(journalText(t.title))}</b>${link(t.client)}</div>`,esc(uname(t.owner)),dt(t.due),`<span class="task-status task-${tone}">${tone==='done'?'✓ ':''}${label}</span>`,`<div class="task-actions">${finish||'<span></span>'}${edit||'<span></span>'}</div>`];
  }),'Задач пока нет');
+}
+function taskSection(title,rows,client=null){
+ const completed=rows.filter(t=>t.done).length;
+ return `<section class="task-panel"><div class="task-head"><h2>${esc(title)}</h2><span class="task-count">${completed} из ${rows.length} выполнено</span>${client!==null?button('+ Задача','task',client,'primary task-add'):''}</div>${taskTable(rows)}</section>`;
 }
 function clientAmounts(id){
  const values=S.clientValues.find(row=>row.client===id);
@@ -491,10 +497,10 @@ function journal(rows){return table(['Дата и время (МСК)','Сотр
 function content(k,id){
 if(k==='home')return overviewContent();
 if(k==='clients')return clientContent();
-if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',clientTimeline(S.history.filter(a=>a.client===id)))}
+if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+taskSection('Задачи',S.tasks.filter(t=>t.client===id),id)+sect('История Клиента',clientTimeline(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
 if(k==='debt')return debtContent();
-if(k==='tasks')return '<section>'+filterPanel('tasks','',`<label class="filter task-mine"><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`,'','clearTasks')+'</section>'+sect('Напоминания по платежам',reminders(Infinity,onlyMine))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
+if(k==='tasks')return '<section>'+filterPanel('tasks','',`<label class="filter task-mine"><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`,'','clearTasks')+'</section>'+sect('Напоминания по платежам',reminders(Infinity,onlyMine))+taskSection('Поручения',S.tasks.filter(t=>!onlyMine||t.owner===S.me.id));
 if(k==='team')return sect('Команда',table(['Сотрудник','Роль','Доступ','Открытые задачи',''],S.users.map(u=>[esc(u.name),esc(S.roles[u.role]),u.active?'Активен':'Отключён',S.tasks.filter(t=>t.owner===u.id&&!t.done).length,can('admin')?`<div class="actions">${button('Изменить данные','editUser',u.id)}${u.id!==S.me.id?button('Изменить доступ','access',u.id):''}</div>`:''])));
 if(k==='reports')return reports()+sect('График и факт за шесть месяцев',chart(financeScope(S,reportOwner)))+sect('Нагрузка и задолженность по ответственным',table(['Ответственный','Клиенты','Задачи выполнены','Остаток','Просрочено'],S.users.filter(u=>!reportOwner||String(u.id)===reportOwner).map(u=>{const dues=S.dues.filter(d=>d.owner===u.id);return [esc(u.name),S.clients.filter(c=>c.owner===u.id).length,S.tasks.filter(t=>t.owner===u.id&&t.done).length,rub(sum(dues,'balance')),rub(sum(dues.filter(d=>d.due&&d.due<S.date),'balance'))]})));
 return can('admin','lead')?sect('События',journal(S.journal)):none('Доступ ограничен');

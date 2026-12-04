@@ -634,3 +634,19 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 @media(max-width:450px){.acquisition-panel{padding:12px}.acquisition-nav{grid-template-columns:26px minmax(0,1fr) 26px;gap:4px}.acquisition-arrow{width:26px}.acquisition-months{gap:4px}.acquisition-tile span{font-size:10px}.acquisition-caption{margin-left:0;margin-right:0}}
 @keyframes acquisition-grow{from{transform:scaleY(.04)}to{transform:scaleY(1)}}
 @media(prefers-reduced-motion:no-preference){.acquisition-track i{animation:acquisition-grow 450ms cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i)*35ms)}.acquisition-tile{transition:background .25s,border-color .25s,transform .25s}}
+
+/* Unified tasks: compact headers, explicit status and aligned controls */
+.task-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.task-head h2{margin:0;color:#101010}
+.task-head .task-add{margin-left:auto;min-height:36px}
+.task-count{font-size:12px;color:#101010;background:#e7efe2;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.task-title{display:grid;justify-items:start;gap:4px;color:#101010}
+.task-title b{font-size:13px;font-weight:600}
+.task-title .link{min-height:0;padding:0;line-height:1.3;font-size:12px}
+.task-status{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;color:#101010;white-space:nowrap}
+.task-done{background:#acd5bd}.task-late{background:#e3bdb1}.task-today{background:#e9d4a3}.task-open{background:#c5db98}
+.task-actions{display:grid;grid-template-columns:104px 34px;gap:6px;align-items:center}
+.task-actions button{height:34px;min-height:34px;display:flex;align-items:center;justify-content:center;padding:5px 8px;font-size:12px}
+.task-actions .task-edit{width:34px;padding:0}
+.task-panel .table-frame td{height:64px;vertical-align:middle;color:#101010}
+@media(prefers-reduced-motion:no-preference){.task-status{transition:background .25s,transform .25s}.task-actions button{transition:transform .2s,background .2s}.task-actions button:active{transform:scale(.94)}.motion-page .task-status{animation:svoya-row-in .3s var(--motion-spring) both}}
