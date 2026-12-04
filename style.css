@@ -602,3 +602,10 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 @container(max-width:620px){.filter-fields>.filter{grid-column:span 6}.filter-fields>.filter:nth-child(odd):last-child{grid-column:span 12}}
 @container(max-width:340px){.filter-fields>.filter{grid-column:span 12!important}}
 @media(prefers-reduced-motion:no-preference){.filter-options:not([hidden]) .filter-fields>.filter{animation:svoya-row-in 260ms var(--motion-spring) backwards}.filter-fields>.filter:nth-child(2n){animation-delay:25ms}.filter-fields>.filter:nth-child(3n){animation-delay:50ms}}
+
+/* Force full-width, left-aligned filter controls; override global label alignment. */
+.unified-filters .filter-fields{justify-items:stretch;align-items:end}
+.unified-filters .filter-fields>label.filter{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;justify-self:stretch;width:100%;max-width:none;text-align:left;margin:0;padding:0}
+.unified-filters .filter-fields>label.filter>select,.unified-filters .filter-fields>label.filter>input:not([type=checkbox]){display:block;align-self:stretch;width:100%;max-width:none;min-width:0;margin:0;box-sizing:border-box}
+@container(max-width:620px){.unified-filters .filter-fields>.filter{grid-column:span 6}.unified-filters .filter-fields>.filter:nth-child(odd):last-child{grid-column:span 12}}
+@container(max-width:340px){.unified-filters .filter-fields>.filter{grid-column:span 12!important}}
