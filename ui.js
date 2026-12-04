@@ -284,6 +284,27 @@ function debtsByClient(){
  return result;
 }
 const contactText=c=>c?.links?.some(href=>href===c.contact||href===c.contact+'/')?'':c?.contact||'';
+const contactIcons={
+ phone:'<path d="M7 3H4a1 1 0 0 0-1 1c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2-2-5Z"/>',
+ copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ user:'<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+ contact:'<rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="12" cy="9" r="2.5"/><path d="M8 16h8"/>',
+ check:'<path d="m5 12 4 4L19 6"/>'
+};
+const contactIcon=kind=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${contactIcons[kind]}</svg>`;
+function phoneDisplay(value){
+ const raw=String(value||'').trim();
+ if(!/^[+\d\s().-]+$/.test(raw))return null;
+ let digits=raw.replace(/\D/g,'');
+ if(digits.length===11&&/^[78]/.test(digits))digits='7'+digits.slice(1);
+ else if(digits.length===10&&!raw.startsWith('+'))digits='7'+digits;
+ if(digits.length!==11||!digits.startsWith('7'))return null;
+ return {text:`+7 (${digits.slice(1,4)}) ${digits.slice(4,7)}-${digits.slice(7,9)}-${digits.slice(9)}`,copy:'+'+digits};
+}
+function clientContact(c){
+ const raw=contactText(c).trim(),phone=phoneDisplay(raw);
+ return `<div class="client-contact"><div class="contact-symbol">${contactIcon(phone?'phone':'contact')}</div><div class="contact-info"><small>${phone?'Контактный номер':'Контакт'}</small><strong class="contact-number">${esc(phone?.text||raw||'Не указан')}</strong></div>${raw?`<button type="button" class="ghost contact-copy" data-act="copyContact" data-id="${c.id}" aria-label="Скопировать контакт" title="Скопировать контакт">${contactIcon('copy')}</button>`:''}</div><div class="client-responsible"><span class="responsible-symbol">${contactIcon('user')}</span><div><small>Ответственный сотрудник</small><strong>${esc(uname(c.owner))}</strong></div></div>`;
+}
 function clientLinkList(c){
  return (c.links||[]).map(href=>{
   const url=new URL(href);
@@ -375,7 +396,7 @@ function journal(rows){return table(['Дата и время (МСК)','Сотр
 function content(k,id){
 if(k==='home')return overviewContent();
 if(k==='clients')return clientContent();
-if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section><div class="line"><div><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div><p>${esc(contactText(c)||(!c.links?.length?'Контакты не указаны':''))}</p><small>Ответственный · ${esc(uname(c.owner))}</small></div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',journal(S.history.filter(a=>a.client===id)))}
+if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',journal(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
 if(k==='debt')return debtContent();
 if(k==='tasks')return `<label><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`+sect('Напоминания по платежам',reminders(Infinity))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
@@ -645,6 +666,13 @@ root.onclick=async e=>{
     const panel=$('#noticePanel');panel.hidden=!noticesOpen;panel.classList.toggle('motion-popover',noticesOpen);return;
    }
    case 'chartMonth':selectChartMonth(b);return;
+   case 'copyContact':{
+    const c=S.clients.find(x=>x.id===id),raw=contactText(c).trim();if(!raw)return;
+    const value=phoneDisplay(raw)?.copy||raw;
+    if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(value);
+    else{const tmp=document.createElement('textarea');tmp.value=value;tmp.style.position='fixed';tmp.style.opacity='0';document.body.append(tmp);tmp.select();const ok=document.execCommand('copy');tmp.remove();if(!ok)throw new Error('Не удалось скопировать контакт')}
+    b.innerHTML=contactIcon('check');b.classList.add('copied');toast('Контакт скопирован');setTimeout(()=>{if(b.isConnected){b.innerHTML=contactIcon('copy');b.classList.remove('copied')}},1400);return;
+   }
    case 'editLinks':openForm('editClient',id);$('#fields [name=links]')?.focus();return;
    case 'reportMode':reportMode=b.dataset.id;draw('metrics');return;
    case 'reportShift':{

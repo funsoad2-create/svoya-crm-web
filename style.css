@@ -380,3 +380,21 @@ dialog.schedule-dialog{width:min(720px,calc(100vw - 24px));max-width:720px}
 .schedule-summary[data-ready=true]{background:#dceee0;border-color:#91bc91}
 @media(prefers-reduced-motion:no-preference){#fields .schedule{animation:svoya-row-in 260ms var(--motion-spring) backwards}.schedule-summary{transition:background-color 220ms ease,border-color 220ms ease}.schedule-summary progress::-webkit-progress-value{transition:width 250ms var(--motion-spring)}}
 @media(max-width:480px){.schedule-editor{padding:10px}.schedule-auto-fields{grid-template-columns:1fr 1fr}.schedule-auto-fields button{grid-column:1/-1}#fields .schedule{grid-template-columns:20px minmax(0,1.1fr) minmax(0,1fr) 28px;gap:5px}#fields .schedule input{padding:7px 4px;font-size:13px}}
+
+/* Client contact: readable, non-clickable phone, copy only */
+.client-summary-line{align-items:flex-start;gap:24px}
+.client-summary-main{flex:1;min-width:0}
+.client-contact{display:flex;align-items:center;gap:12px;width:min(100%,420px);margin-top:16px;padding:12px 14px;background:linear-gradient(125deg,#f3f8e9,#e8f2e7);border:1px solid #d5e3d3;border-radius:15px}
+.contact-symbol{flex:0 0 44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#dceee0;color:#347253}
+.contact-symbol svg{width:23px;height:23px}
+.contact-info{min-width:0;flex:1;display:grid;gap:3px}
+.contact-info small,.client-responsible small{font-size:11px;font-weight:600;letter-spacing:.025em;color:#52665b}
+.contact-number{font-size:clamp(17px,2vw,22px);font-weight:700;letter-spacing:-.025em;line-height:1.3;font-variant-numeric:tabular-nums;color:#183d32;overflow-wrap:anywhere;user-select:text}
+.contact-copy{flex:0 0 38px;height:38px;display:grid;place-items:center;padding:0;border:1px solid #c9dec5;border-radius:10px;background:#f8fbf2;color:#347253}
+.contact-copy.copied{background:#dceab7;color:#285c45}
+.client-responsible{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;width:min(100%,420px);border-top:1px solid #dce7da}
+.responsible-symbol{width:34px;height:34px;display:grid;place-items:center;color:#52665b;background:#edf3e9;border-radius:10px;flex-shrink:0}
+.client-responsible>div{display:grid;gap:2px;min-width:0}
+.client-responsible strong{font-size:14px;line-height:1.4;color:#183d32;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){.motion-page .client-contact{animation:svoya-row-in 380ms var(--motion-spring) 60ms backwards}.motion-page .client-responsible{animation:svoya-row-in 380ms var(--motion-spring) 110ms backwards}.contact-copy{transition:transform 170ms var(--motion-spring),background 170ms ease}.contact-copy:active{transform:scale(.91)}.contact-copy.copied svg{animation:svoya-warning-in 240ms var(--motion-spring)}}
+@media(max-width:650px){.client-summary-line{flex-wrap:wrap;gap:14px}.client-summary-main{flex-basis:100%}.client-contact{padding:10px;gap:9px}.contact-symbol{flex-basis:38px;height:38px}.contact-copy{flex-basis:34px;height:34px}}
