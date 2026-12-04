@@ -355,3 +355,28 @@ td .link{text-align:left}
  .stats .card:hover::before{transform:rotate(-18deg) scale(1.13)}
 }
 @media(max-width:650px){section{padding:14px}.stats .card{min-height:100px;padding:12px}.actions button,.pager button{padding:8px 10px}.filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}th,td{padding:10px 12px}}
+
+/* Contract schedule editor */
+dialog.schedule-dialog{width:min(720px,calc(100vw - 24px));max-width:720px}
+.schedule-editor{border:1px solid #d5e3d3;background:#f7faf1;border-radius:16px;padding:16px;margin-top:16px}
+.schedule-editor h3{margin:0 0 6px}
+.schedule-editor>p{font-size:13px;margin:0 0 12px}
+.schedule-auto{border:1px solid #d5e3d3;background:#edf4e7;border-radius:10px;padding:10px 12px;margin:0 0 15px}
+.schedule-auto summary{font-weight:650;color:#285c45;cursor:pointer}
+.schedule-auto-fields{display:grid;grid-template-columns:1fr 1.2fr auto;align-items:end;gap:8px;margin-top:10px}
+.schedule-auto-fields label{margin:0}
+#fields .schedule{grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 36px;align-items:end;gap:10px;padding:8px 0;margin:0;border-bottom:1px solid #e0e9dd}
+#fields .schedule label{margin:0;min-width:0;font-size:12px}
+#fields .schedule input{height:42px;width:100%;min-width:0}
+.schedule-index{align-self:end;height:42px;display:grid;place-items:center;font-size:12px;color:#52665b;font-variant-numeric:tabular-nums}
+.schedule-remove{height:42px;padding:0;font-size:21px}
+#another{width:100%;margin-top:12px}
+.schedule-summary{margin-top:15px;background:#e7f2e6;border:1px solid #c9dec5;border-radius:12px;padding:14px;color:#285c45}
+.schedule-summary>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:13px}
+.schedule-summary strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.schedule-summary progress{display:block;width:100%;height:9px;accent-color:#347253}
+.schedule-summary p{margin:8px 0 0;font-size:12px}
+.schedule-summary[data-excess=true]{background:#faf0eb;border-color:#e8c5bc;color:#823d33}
+.schedule-summary[data-ready=true]{background:#dceee0;border-color:#91bc91}
+@media(prefers-reduced-motion:no-preference){#fields .schedule{animation:svoya-row-in 260ms var(--motion-spring) backwards}.schedule-summary{transition:background-color 220ms ease,border-color 220ms ease}.schedule-summary progress::-webkit-progress-value{transition:width 250ms var(--motion-spring)}}
+@media(max-width:480px){.schedule-editor{padding:10px}.schedule-auto-fields{grid-template-columns:1fr 1fr}.schedule-auto-fields button{grid-column:1/-1}#fields .schedule{grid-template-columns:20px minmax(0,1.1fr) minmax(0,1fr) 28px;gap:5px}#fields .schedule input{padding:7px 4px;font-size:13px}}
