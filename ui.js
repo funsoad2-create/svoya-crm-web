@@ -221,6 +221,9 @@ function overviewContent(){
   plan:()=>sect(period==='week'?'План команды на неделю':'План команды на месяц',
     planProgress(periodValues(period==='week'?'week':'month',period==='all'?S.date:homeDate||S.date))+button('Открыть отчёты','nav','reports','link')),
   chart:()=>sect('Динамика платежей',chart(scoped)),
+  trend:()=>sect('График поступлений',incomeTrend(scoped,selected)),
+  structure:()=>sect('Структура оплат',paymentStructure(scoped)),
+  team:()=>sect('Поступления по сотрудникам',teamIncome(scoped,selected)),
   alerts:()=>sect('Требуют внимания',reminders(6,scope==='mine')),
   tasks:()=>sect('Мои открытые задачи',taskTable(S.tasks.filter(t=>!t.done&&t.owner===S.me.id)))
  };
@@ -230,6 +233,27 @@ function overviewContent(){
  return `<section class="period-panel overview-toolbar"><div class="period-toolbar"><div class="segmented" aria-label="Период обзора">${toggles(overviewPeriods,period,'homePeriod')}</div>${pager}</div>
  <div class="segmented overview-scope" aria-label="Чьи показатели">${toggles(overviewScopes,scope,'homeScope')}</div></section>`
  + (cards.length?statsCards(cards):'') + config.panels.filter(item=>item.shown).map(item=>panels[item.key]()).join('');
+}
+function incomeTrend(source,period){
+ const end=period?.end||shiftDays(S.date,1),start=period?.start||source.payments.map(p=>p.paid).sort()[0]||S.date;
+ const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start))/86400000)),count=Math.min(12,days),rows=Array.from({length:count},(_,i)=>{
+ const from=shiftDays(start,Math.floor(i*days/count)),to=shiftDays(start,Math.floor((i+1)*days/count));
+ return {from,to,cents:sum(source.payments.filter(p=>p.paid>=from&&p.paid<to),'cents')};
+ });
+ const max=Math.max(1,...rows.map(r=>r.cents)),pts=rows.map((r,i)=>[24+i*552/Math.max(1,count-1),142-r.cents/max*118]);
+ const path=pts.map(([x,y],i)=>`${i?'L':'M'}${x} ${y}`).join(' ');
+ return `<div class="analytics-trend"><div class="analytics-total">${rub(sum(rows,'cents'))}</div><p class="analytics-detail" aria-live="polite">Поступления за выбранный период</p><svg viewBox="0 0 600 166" role="img" aria-label="Динамика фактических поступлений"><defs><linearGradient id="svoya-income-fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#acd5bd" stop-opacity=".85"/><stop offset="1" stop-color="#acd5bd" stop-opacity=".08"/></linearGradient></defs>${[24,63,103,142].map(y=>`<path d="M24 ${y}H576" stroke="#dce6d7" stroke-dasharray="4 5"/>`).join('')}<path class="analytics-area" d="${path} L${pts.at(-1)[0]} 142 L24 142 Z" fill="url(#svoya-income-fill)"/><path class="analytics-line" pathLength="1" d="${path}" fill="none" stroke="#387b58" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="5" fill="#387b58" stroke="#fff" stroke-width="2"><title>${dt(rows[i].from)}: ${rub(rows[i].cents)}</title></circle>`).join('')}</svg><div class="analytics-points">${rows.map((r,i)=>`<button class="ghost" data-act="trendPoint" data-title="${esc(dt(r.from)+' — '+dt(shiftDays(r.to,-1))+' · '+rub(r.cents))}">${esc(dt(r.from).slice(0,5))}</button>`).join('')}</div></div>`;
+}
+function paymentStructure(source){
+ const total=sum(source.dues,'cents'),paid=sum(source.dues,'cents')-sum(source.dues,'balance'),late=sum(source.dues.filter(d=>d.due&&d.due<S.date),'balance'),pending=total-paid-late;
+ const parts=[['Оплачено',paid,'#387b58'],['Ожидается',pending,'#e9d4a3'],['Просрочено',late,'#d7a598']];let offset=0;
+ const arcs=parts.map(([label,value,color])=>{const fraction=total?value/total*100:0,at=offset;offset+=fraction;return `<circle class="analytics-arc" cx="70" cy="70" r="52" pathLength="100" fill="none" stroke="${color}" stroke-width="15" stroke-dasharray="${fraction} ${100-fraction}" stroke-dashoffset="${-at}" transform="rotate(-90 70 70)"><title>${label}: ${rub(value)}</title></circle>`}).join('');
+ return `<div class="analytics-structure"><svg viewBox="0 0 140 140" role="img" aria-label="Структура оплат по всем договорам"><circle cx="70" cy="70" r="52" stroke="#e5ebe0" stroke-width="15" fill="none"/>${arcs}<text x="70" y="69" text-anchor="middle" font-size="24" font-weight="750" fill="#101010">${total?Math.round(paid/total*100):0}%</text><text x="70" y="85" text-anchor="middle" font-size="10" fill="#101010">Оплачено</text></svg><div>${parts.map(([label,value,color])=>`<div class="analytics-legend"><span><i style="background:${color}"></i>${label}</span><b>${rub(value)}</b></div>`).join('')}<small>По всем договорам выбранных клиентов</small></div></div>`;
+}
+function teamIncome(source,period){
+ const rows=S.users.map(u=>({name:u.name,value:sum(financeScope(source,u.id).payments.filter(p=>!period||p.paid>=period.start&&p.paid<period.end),'cents')})).filter(r=>r.value>0).sort((a,b)=>b.value-a.value);
+ const max=Math.max(1,...rows.map(r=>r.value));
+ return rows.length?`<div class="analytics-team">${rows.map((r,i)=>`<div class="analytics-person" style="--i:${Math.min(i,8)}"><div><span>${esc(r.name)}</span><b>${rub(r.value)}</b></div><div class="analytics-track"><i style="width:${r.value/max*100}%"></i></div></div>`).join('')}<small>Суммы по ответственным за клиентов, не индивидуальные планы.</small></div>`:none('Нет поступлений за период');
 }
 function chart(source){
  const rows=Array.from({length:6},(_,index)=>{
@@ -488,7 +512,7 @@ if(['client','finance'].includes(k)&&can('admin','finance','lead')&&S.clients.le
 if(k==='tasks'&&S.clients.length)actions.push(button('+ Задача','task','',''));
 if(k==='tasks'&&can('admin','lead'))actions.push(button('Сроки напоминаний','settings'));
 if(k==='team'&&can('admin'))actions.push(button('+ Сотрудник','user','',''));
-root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article${motion?` class="motion-${motion}"`:''}><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;if(k==='home'&&motion)animateMetricNumbers(previous)}
+root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;if(k==='home'&&motion)animateMetricNumbers(previous)}
 const field=(label,key,type='text',value='',extra='',required=true)=>`<label>${label}<input ${required?'required':''} type="${type}" name="${key}" value="${esc(value)}" ${extra}></label>`;
 const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select name="${key}" ${required?'required':''}>${optionList(pairs,selected)}</select></label>`;
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);
@@ -684,6 +708,7 @@ root.onclick=async e=>{
     noticesOpen=!noticesOpen;b.setAttribute('aria-expanded',String(noticesOpen));
     const panel=$('#noticePanel');panel.hidden=!noticesOpen;panel.classList.toggle('motion-popover',noticesOpen);return;
    }
+   case 'trendPoint':{const detail=b.closest('.analytics-trend').querySelector('.analytics-detail');detail.textContent=b.dataset.title;animateResults(detail);return;}
    case 'chartMonth':selectChartMonth(b);return;
    case 'copyContact':{
     const c=S.clients.find(x=>x.id===id),raw=contactText(c).trim();if(!raw)return;

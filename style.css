@@ -438,3 +438,32 @@ nav button.active{background:linear-gradient(115deg,#56805d,#315e49);box-shadow:
  .segmented button:active,.pager button:active,.actions button:active{transform:scale(.97)}
 }
 @media(max-width:650px){.stats .card{min-height:108px;padding:12px}.metric-icon{width:27px;height:27px}.metric-icon svg{width:16px;height:16px}}
+
+/* Premium analytics: optional widgets, black typography */
+.view-home :is(h1,h2,h3,p,small,strong,b,caption,.muted,.chart-month-label,.chart-summary,.metric-heading){color:#101010}
+.view-home .stats .card[data-tone] small,.view-home .stats .card[data-tone] strong{color:#101010}
+.analytics-total{font-size:clamp(23px,3vw,34px);font-weight:750;color:#101010;letter-spacing:-.04em}
+.analytics-detail{font-size:13px;margin:5px 0;color:#101010}
+.analytics-trend svg{width:100%;height:auto;max-height:300px;display:block}
+.analytics-points{display:flex;gap:4px;justify-content:space-between;overflow:auto}
+.analytics-points button{font-size:11px;padding:5px 7px;min-width:0;color:#101010}
+.analytics-structure{display:grid;grid-template-columns:minmax(110px,180px) minmax(0,1fr);align-items:center;gap:20px}
+.analytics-structure svg{width:100%;max-height:180px}
+.analytics-legend,.analytics-person>div:first-child{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;color:#101010}
+.analytics-legend{border-bottom:1px solid #e1e9db}
+.analytics-legend i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:8px}
+.analytics-track{height:10px;background:#e1ebdd;border-radius:10px;overflow:hidden}
+.analytics-track i{height:100%;display:block;background:linear-gradient(90deg,#c5db98,#387b58);border-radius:10px;transform-origin:left}
+.analytics-team small,.analytics-structure small{display:block;margin-top:12px}
+@keyframes svoya-trace{from{stroke-dasharray:1;stroke-dashoffset:1}to{stroke-dasharray:1;stroke-dashoffset:0}}
+@keyframes svoya-ring{from{opacity:0;scale:.85}to{opacity:1;scale:1}}
+@media(prefers-reduced-motion:no-preference){
+ :is(.motion-page,.motion-metrics) .analytics-line{animation:svoya-trace 1.15s var(--motion-spring) both}
+ :is(.motion-page,.motion-metrics) .analytics-area{animation:svoya-fade .9s ease both}
+ :is(.motion-page,.motion-metrics) .analytics-arc{transform-origin:70px 70px;animation:svoya-ring .8s var(--motion-spring) both}
+ :is(.motion-page,.motion-metrics) .analytics-track i{animation:svoya-fill .95s var(--motion-spring) backwards;animation-delay:calc(var(--i)*65ms)}
+ .analytics-points button:hover{background:#dceab7}
+ .analytics-person{transition:transform 240ms var(--motion-spring)}
+ .analytics-person:hover{transform:translateX(3px)}
+}
+@media(max-width:500px){.analytics-structure{grid-template-columns:1fr;gap:8px}.analytics-structure svg{max-width:160px;margin:auto}}

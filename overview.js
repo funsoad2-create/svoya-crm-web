@@ -6,12 +6,12 @@ export const metricLabels={
  averageDeal:'Средняя сумма договора',averagePayment:'Средний платёж',averageClient:'Среднее поступление на платившего Клиента',
  averageDebt:'Средний долг по должникам'
 };
-export const panelLabels={plan:'План команды',chart:'Динамика платежей',alerts:'Ближайшие платежи и просрочки',tasks:'Мои открытые задачи'};
+export const panelLabels={plan:'План команды',chart:'Динамика платежей',trend:'График поступлений',structure:'Структура оплат',team:'Поступления по сотрудникам',alerts:'Ближайшие платежи и просрочки',tasks:'Мои открытые задачи'};
 const defaultMetrics=['allSigned','allReceived','allBalance','overdue','signed','received','newClients','averageDeal'];
 export const defaultOverview={
  period:'month',scope:'all',
  metrics:[...defaultMetrics,...Object.keys(metricLabels).filter(key=>!defaultMetrics.includes(key))].map(key=>({key,shown:defaultMetrics.includes(key)})),
- panels:Object.keys(panelLabels).map(key=>({key,shown:true}))
+ panels:Object.keys(panelLabels).map(key=>({key,shown:!['trend','structure','team'].includes(key)}))
 };
 export const overviewPeriods={week:'Неделя',month:'Месяц',all:'Всё время'};
 export const overviewScopes={all:'Вся команда',mine:'Мои Клиенты'};
