@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+ <defs>
+  <linearGradient id="skin" x1="0" x2="1" y2="1"><stop stop-color="#7cbe75"/><stop offset="1" stop-color="#33725a"/></linearGradient>
+  <linearGradient id="flesh" x1="0" x2="1" y2="1"><stop stop-color="#f6f7ba"/><stop offset="1" stop-color="#bbe28b"/></linearGradient>
+  <linearGradient id="seed" x1="0" x2="1" y2="1"><stop stop-color="#9d5d3c"/><stop offset="1" stop-color="#663827"/></linearGradient>
+ </defs>
+ <path fill="#102c25" opacity=".23" d="M56 42a23 19 0 1 1-46 0c0-9 5-13 9-19s4-16 13-16c11 0 13 13 17 20 3 6 7 9 7 15Z"/>
+ <path fill="url(#skin)" d="M54 40a23 19 0 1 1-46 0c0-9 5-13 9-19S21 5 30 5c11 0 13 13 17 20 3 6 7 9 7 15Z"/>
+ <path fill="url(#flesh)" d="M50 40a19 15 0 1 1-38 0c0-8 5-12 9-18 3-6 4-13 10-13 7 0 9 11 13 18 2 4 6 8 6 13Z"/>
+ <circle cx="31" cy="40" r="13" fill="url(#seed)"/>
+ <path d="M35.5 34.8a6.4 6.4 0 1 0 0 10.4" fill="none" stroke="#fff4d8" stroke-width="2.8" stroke-linecap="round"/>
+ <path d="M21 25c3-4 4-8 5-10" fill="none" stroke="#fffcc7" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>
+</svg>

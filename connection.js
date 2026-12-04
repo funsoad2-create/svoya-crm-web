@@ -1,0 +1,54 @@
+const endpoint="https://saygtyfvjrhmcuailutk.supabase.co/functions/v1/crm-api/";
+let session="";
+let generation=0;
+const retryDelays=[500,1500];
+const retryable=status=>status===408||status===429||status>=500;
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+class RequestError extends Error {
+ constructor(message,{status=0,temporary=false}={}){
+  super(message);
+  this.status=status;
+  this.temporary=temporary;
+ }
+}
+
+export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
+ const read=body===undefined;
+ if(action==='login'||action==='logout')generation++;
+ const requestGeneration=generation;
+ const headers={'X-CRM-Request':'1',...(session&&action!=='login'?{'X-CRM-Session':session}:{}),...(!read?{'Content-Type':'application/json'}:{})};
+ for(let attempt=0;;attempt++){
+  try{
+   const response=await fetcher(endpoint+action,{
+    credentials:'omit',cache:'no-store',redirect:'error',headers,
+    signal:AbortSignal.timeout(10000),
+    ...(read?{}:{method:'POST',body:JSON.stringify(body)})
+   });
+   if(requestGeneration===generation){
+    if(response.status===401&&action!=='login'){session='';generation++;}
+    if(action==='login'&&response.ok){const next=response.headers.get('X-CRM-Session');if(!next||!/^[A-Za-z0-9_-]{43}$/.test(next))throw new RequestError('Не удалось получить сессию');session=next;}
+    if(action==='logout'&&response.ok)session='';
+   }
+   const temporary=retryable(response.status);
+   let data;
+   if(response.headers.get('Content-Type')?.includes('application/json')){
+    try{data=await response.json()}catch(error){if(!response.ok&&!temporary)throw new RequestError('CRM вернула неполный ответ');throw error}
+   }
+   if(!response.ok){
+    if(temporary)throw new RequestError('CRM временно недоступна.',{temporary:true});
+    throw new RequestError(data?.error||'CRM отклонила запрос.',{status:data?.error?response.status:0});
+   }
+   if(!data||typeof data!=='object')throw new RequestError('CRM вернула неполный ответ.',{temporary:true});
+   return data;
+  }catch(error){
+   const failure=error instanceof RequestError?error:new RequestError('Не удалось связаться с CRM.',{temporary:true});
+   if(!failure.temporary)throw failure;
+   if(!read&&action!=='login'&&action!=='logout'){
+    throw new RequestError('CRM не подтвердила сохранение. Проверьте запись перед повторной отправкой.',{temporary:true});
+   }
+   if(!read||attempt===retryDelays.length)throw failure;
+   await wait(retryDelays[attempt]);
+  }
+ }
+}
