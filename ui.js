@@ -162,8 +162,27 @@ function range(mode,date){
  return {start,end,label:dt(start)+' — '+dt(shiftDays(end,-1))};
 }
 function stage(c){return c.label?`<span class="pill stage-${esc(c.label)}">${esc(S.clientLabels[c.label])}</span>`:'<span class="muted">—</span>'}
+const metricIcons={
+ lime:'<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+ mint:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18M15 15h3"/>',
+ sand:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ rose:'<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16h.01"/>',
+ slate:'<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5"/>'
+};
 function statsCards(values){
- return `<div class="stats">${values.map(([label,value,tone])=>`<div class="card"${tone?` data-tone="${tone}"`:''}><small>${label}</small><strong>${value}</strong></div>`).join('')}</div>`;
+ return `<div class="stats">${values.map(([label,value,tone,raw,money],i)=>{const palette=tone||['lime','mint','sand','slate'][i%4];return `<div class="card" data-tone="${palette}"><div class="metric-heading"><small>${esc(label)}</small><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${metricIcons[palette]||metricIcons.slate}</svg></span></div><strong${Number.isSafeInteger(raw)?` data-metric-key="${esc(label)}" data-metric-value="${raw}" data-metric-money="${money?'1':'0'}" aria-label="${esc(value)}"`:''}>${esc(value)}</strong></div>`}).join('')}</div>`;
+}
+function animateMetricNumbers(previous){
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const start=performance.now(),items=[...root.querySelectorAll('[data-metric-value]')].map(el=>({el,from:previous.get(el.dataset.metricKey)??0,to:Number(el.dataset.metricValue),money:el.dataset.metricMoney==='1',final:el.textContent}));
+ if(!items.length)return;
+ const numberFormat=new Intl.NumberFormat('ru-RU');
+ function frame(now){
+  const progress=Math.min(1,(now-start)/650),ease=1-Math.pow(1-progress,3);
+  for(const item of items){if(!item.el.isConnected)continue;const n=Math.round(item.from+(item.to-item.from)*ease);item.el.textContent=progress===1?item.final:item.money?rub(n):numberFormat.format(n)}
+  if(progress<1&&items.some(x=>x.el.isConnected))requestAnimationFrame(frame);
+ }
+ requestAnimationFrame(frame);
 }
 const metricTones={
  allSigned:'lime',signed:'lime',contractCount:'lime',averageDeal:'lime',
@@ -196,7 +215,7 @@ function overviewContent(){
  const cards=config.metrics.filter(item=>item.shown).map(({key})=>{
   const value=values[key];
   const tone=key==='overdue'?(value>0?'rose':'slate'):metricTones[key];
-  return [metricLabels[key],value===null?'—':countKeys.includes(key)?value:rub(value),tone];
+  return [metricLabels[key],value===null?'—':countKeys.includes(key)?value:rub(value),tone,value,!countKeys.includes(key)];
  });
  const panels={
   plan:()=>sect(period==='week'?'План команды на неделю':'План команды на месяц',
@@ -461,7 +480,7 @@ function animateResults(element){
   {opacity:1,transform:'translateY(0)'}
  ],{duration:210,easing:'cubic-bezier(.16,1,.3,1)'});
 }
-function draw(motion=''){if(!S)return;const {key:k,id}=route(),active=k==='client'?'clients':k,actions=[];
+function draw(motion=''){if(!S)return;const previous=new Map([...root.querySelectorAll('[data-metric-value]')].map(el=>[el.dataset.metricKey,Number(el.dataset.metricValue)]));const {key:k,id}=route(),active=k==='client'?'clients':k,actions=[];
 if(k==='home')actions.push(button('Настроить обзор','overview'));
 if(['home','clients'].includes(k)&&can('staff','admin','lead'))actions.push(button('+ Клиент','createClient','',''));
 if(k==='client'&&can('admin','lead','staff'))actions.push(button('Редактировать','editClient',id));
@@ -469,7 +488,7 @@ if(['client','finance'].includes(k)&&can('admin','finance','lead')&&S.clients.le
 if(k==='tasks'&&S.clients.length)actions.push(button('+ Задача','task','',''));
 if(k==='tasks'&&can('admin','lead'))actions.push(button('Сроки напоминаний','settings'));
 if(k==='team'&&can('admin'))actions.push(button('+ Сотрудник','user','',''));
-root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article${motion?` class="motion-${motion}"`:''}><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`}
+root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article${motion?` class="motion-${motion}"`:''}><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;if(k==='home'&&motion)animateMetricNumbers(previous)}
 const field=(label,key,type='text',value='',extra='',required=true)=>`<label>${label}<input ${required?'required':''} type="${type}" name="${key}" value="${esc(value)}" ${extra}></label>`;
 const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select name="${key}" ${required?'required':''}>${optionList(pairs,selected)}</select></label>`;
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);

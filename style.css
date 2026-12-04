@@ -398,3 +398,43 @@ dialog.schedule-dialog{width:min(720px,calc(100vw - 24px));max-width:720px}
 .client-responsible strong{font-size:14px;line-height:1.4;color:#183d32;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){.motion-page .client-contact{animation:svoya-row-in 380ms var(--motion-spring) 60ms backwards}.motion-page .client-responsible{animation:svoya-row-in 380ms var(--motion-spring) 110ms backwards}.contact-copy{transition:transform 170ms var(--motion-spring),background 170ms ease}.contact-copy:active{transform:scale(.91)}.contact-copy.copied svg{animation:svoya-warning-in 240ms var(--motion-spring)}}
 @media(max-width:650px){.client-summary-line{flex-wrap:wrap;gap:14px}.client-summary-main{flex-basis:100%}.client-contact{padding:10px;gap:9px}.contact-symbol{flex-basis:38px;height:38px}.contact-copy{flex-basis:34px;height:34px}}
+
+/* Premium motion — approved rich natural palette */
+:root{--planned:#c5db98;--actual:#387b58}
+.stats .card[data-tone="lime"]{background:linear-gradient(145deg,#e5efcc 0%,#c5db98 100%);border-color:#b9ce91;color:#3e5d30}
+.stats .card[data-tone="mint"]{background:linear-gradient(145deg,#daeee1 0%,#acd5bd 100%);border-color:#a1c9b0;color:#285c45}
+.stats .card[data-tone="sand"]{background:linear-gradient(145deg,#f6ebd2 0%,#e9d4a3 100%);border-color:#dcc696;color:#80602d}
+.stats .card[data-tone="rose"]{background:linear-gradient(145deg,#f6e5de 0%,#e3bdb1 100%);border-color:#d6b1a6;color:#884c3d}
+.stats .card[data-tone="slate"]{background:linear-gradient(145deg,#edf2e8 0%,#cbdcc9 100%);border-color:#bfceba;color:#45604a}
+.stats .card[data-tone] strong{color:#101010;font-weight:720;letter-spacing:-.045em;line-height:1.13}
+.stats .card[data-tone] small{color:#303b30;font-weight:600;line-height:1.35}
+.stats .card{min-height:120px;border-radius:16px;box-shadow:0 3px 9px #294b3010}
+.metric-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;position:relative;z-index:1}
+.metric-icon{width:32px;height:32px;flex-shrink:0;border-radius:10px;display:grid;place-items:center;background:#ffffff48}
+.metric-icon svg{width:19px;height:19px}
+.stats .card strong{position:relative;z-index:1}
+.stats .card::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 25%,#ffffff38 48%,transparent 72%);transform:translateX(-130%);z-index:0}
+.plan-item{background:linear-gradient(145deg,#f5f8ee,#e1ebdd);border-color:#d1dfcc}
+.plan-item progress{accent-color:#387b58}
+.plan-item .line span,.chart-summary strong{color:#101010}
+nav button.active{background:linear-gradient(115deg,#56805d,#315e49);box-shadow:inset 3px 0 #c5db98,0 4px 12px #112c2426}
+@keyframes svoya-premium-card{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes svoya-premium-sheen{from{transform:translateX(-130%)}to{transform:translateX(130%)}}
+@media(prefers-reduced-motion:no-preference){
+ .stats .card{transition:transform 300ms var(--motion-spring),box-shadow 300ms var(--motion-spring),border-color 240ms ease}
+ .stats .card:hover{transform:translateY(-3px);box-shadow:0 10px 24px #294b3023}
+ .stats .card:hover::after{animation:svoya-premium-sheen 850ms var(--motion-spring) both}
+ .metric-icon{transition:transform 350ms var(--motion-spring),background 200ms ease}
+ .stats .card:hover .metric-icon{transform:translateY(-2px) rotate(-5deg);background:#ffffff80}
+ :is(.motion-page,.motion-metrics) .stats .card{animation:svoya-premium-card 460ms var(--motion-spring) backwards}
+ :is(.motion-page,.motion-metrics) .stats .card:nth-child(4n+2){animation-delay:45ms}
+ :is(.motion-page,.motion-metrics) .stats .card:nth-child(4n+3){animation-delay:90ms}
+ :is(.motion-page,.motion-metrics) .stats .card:nth-child(4n+4){animation-delay:135ms}
+ .chart-month .chart-bar{transition:transform 300ms var(--motion-spring),filter 200ms ease}
+ .chart-month:hover .chart-bar{filter:brightness(.93)}
+ .chart-month:active .chart-bar{transform:scaleY(.96)}
+ .plan-item progress::-webkit-progress-value{transition:width 550ms var(--motion-spring)}
+ .segmented button,.pager button,.actions button{transition:background-color 180ms ease,box-shadow 220ms var(--motion-spring),transform 180ms var(--motion-spring)}
+ .segmented button:active,.pager button:active,.actions button:active{transform:scale(.97)}
+}
+@media(max-width:650px){.stats .card{min-height:108px;padding:12px}.metric-icon{width:27px;height:27px}.metric-icon svg{width:16px;height:16px}}
