@@ -584,3 +584,21 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .filter-sort select{max-width:230px;min-height:34px;font-size:12px}
 @media(max-width:500px){.filter-bar{flex-wrap:wrap}.filter-bar>.filter,.filter-bar>.client-picker{flex-basis:100%}.filter-bar .filter-toggle{flex:1}.filter-sort .filter{flex-wrap:wrap;justify-content:flex-end}.filter-sort select{max-width:160px}}
 @media(prefers-reduced-motion:reduce){.filter-chevron{transition:none}}
+
+/* Balanced expanded filter panels — shared by all list sections. */
+.unified-filters .filter-options{display:block;padding:12px 14px;container-type:inline-size}
+.unified-filters .filter-options[hidden]{display:none}
+.filter-fields{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 12px;align-items:end}
+.filter-fields>.filter{grid-column:span 4;min-width:0;display:grid;gap:5px;font-size:12px;font-weight:600}
+.filter-fields:has(>.filter:only-child)>.filter{grid-column:span 12}
+.filter-fields:has(>.filter:nth-child(2):last-child)>.filter,.filter-fields:has(>.filter:nth-child(4):last-child)>.filter{grid-column:span 6}
+.filter-fields:has(>.filter:nth-child(5):last-child)>.filter:nth-child(-n+2){grid-column:span 6}
+.filter-fields>.filter select,.filter-fields>.filter input:not([type=checkbox]){height:40px;min-height:40px;font-size:13px;border-radius:9px}
+.filter-fields .task-mine{min-height:40px;align-content:center}
+.filter-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #d1dfcc}
+.filter-footer button{min-height:34px;padding:7px 12px;font-size:13px;line-height:1.2}
+.filter-footer .filter-inline-reset{background:transparent;color:#285c45;border:0}
+.filter-footer .filter-apply{display:flex;align-items:center;gap:8px}
+@container(max-width:620px){.filter-fields>.filter{grid-column:span 6}.filter-fields>.filter:nth-child(odd):last-child{grid-column:span 12}}
+@container(max-width:340px){.filter-fields>.filter{grid-column:span 12!important}}
+@media(prefers-reduced-motion:no-preference){.filter-options:not([hidden]) .filter-fields>.filter{animation:svoya-row-in 260ms var(--motion-spring) backwards}.filter-fields>.filter:nth-child(2n){animation-delay:25ms}.filter-fields>.filter:nth-child(3n){animation-delay:50ms}}
