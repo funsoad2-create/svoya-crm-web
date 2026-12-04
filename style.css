@@ -609,3 +609,28 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .unified-filters .filter-fields>label.filter>select,.unified-filters .filter-fields>label.filter>input:not([type=checkbox]){display:block;align-self:stretch;width:100%;max-width:none;min-width:0;margin:0;box-sizing:border-box}
 @container(max-width:620px){.unified-filters .filter-fields>.filter{grid-column:span 6}.unified-filters .filter-fields>.filter:nth-child(odd):last-child{grid-column:span 12}}
 @container(max-width:340px){.unified-filters .filter-fields>.filter{grid-column:span 12!important}}
+
+/* Client acquisition timeline */
+.acquisition-panel{padding:16px 18px}
+.acquisition-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid #dce5d8}
+.acquisition-summary small{display:block;color:#101010;font-weight:600;font-size:12px}
+.acquisition-summary>div{display:flex;align-items:baseline;gap:10px}
+.acquisition-summary strong{font-size:30px;line-height:1.2;color:#101010;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.acquisition-summary span{font-size:12px;color:#101010}
+.acquisition-switch{background:#e7efe2;border:1px solid #d5e3d3;padding:3px;gap:3px;border-radius:10px}
+.acquisition-switch button{min-height:32px;padding:6px 10px;font-size:12px;border:0;box-shadow:none}
+.acquisition-switch button:not(.active){background:transparent;color:#101010}
+.acquisition-nav{display:grid;grid-template-columns:32px minmax(0,1fr) 32px;align-items:center;gap:9px;margin-top:12px}
+.acquisition-arrow{height:36px;width:32px;padding:0;font-size:24px;line-height:1}
+.acquisition-months{margin:0;gap:8px;grid-template-columns:repeat(6,minmax(0,1fr))}
+.acquisition-months .acquisition-tile{display:grid;justify-items:center;gap:5px;padding:9px 5px;text-align:center;color:#101010;border-radius:10px;overflow:hidden}
+.acquisition-tile span{font-size:12px;white-space:nowrap;overflow-wrap:normal}
+.acquisition-tile b{font-size:23px;color:#101010;line-height:1.2}
+.acquisition-track{height:42px;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.acquisition-track i{width:55%;max-width:48px;display:block;background:linear-gradient(180deg,#acd5bd,#78a98a);border-radius:5px 5px 2px 2px;transform-origin:bottom}
+.acquisition-tile.chosen .acquisition-track i{background:linear-gradient(180deg,#619b72,#387b58)}
+.acquisition-caption{display:block;margin:10px 41px 0;color:#101010;font-size:11px}
+@media(max-width:850px){.acquisition-months{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:450px){.acquisition-panel{padding:12px}.acquisition-nav{grid-template-columns:26px minmax(0,1fr) 26px;gap:4px}.acquisition-arrow{width:26px}.acquisition-months{gap:4px}.acquisition-tile span{font-size:10px}.acquisition-caption{margin-left:0;margin-right:0}}
+@keyframes acquisition-grow{from{transform:scaleY(.04)}to{transform:scaleY(1)}}
+@media(prefers-reduced-motion:no-preference){.acquisition-track i{animation:acquisition-grow 450ms cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i)*35ms)}.acquisition-tile{transition:background .25s,border-color .25s,transform .25s}}
