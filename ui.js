@@ -410,10 +410,20 @@ function clientComments(id){
  <div class="line"><div><b>${esc(uname(c.author))}</b> · <time>${dt(c.at)}</time>${c.edited_at?` <small>изменён ${dt(c.edited_at)}</small>`:''}</div>
  ${c.author===S.me.id||can('admin','lead')?button('Изменить','editComment',c.id):''}</div><p>${esc(c.body)}</p></div>`).join(''));
 }
+function debtActions(d){
+ const primary=d.balance?(governance()?['Оплата','payment']:['Следующий платёж','promise']):can('admin','lead')?['Изменить','editDue']:null;
+ return `<div class="debt-actions">${primary?button(primary[0],primary[1],d.id,d.balance&&governance()?'primary':'ghost'):'<span class="debt-action-placeholder">—</span>'}<button class="ghost debt-more" data-act="debtMenu" data-id="${d.id}" aria-label="Дополнительные действия" aria-haspopup="dialog">•••</button></div>`;
+}
+function showDebtMenu(id){
+ const d=S.dues.find(x=>x.id===id);if(!d||modal.open)return;
+ const items=[...(d.balance?[['Следующий платёж','promise',id]]:[]),...((d.balance?governance():can('admin','lead'))?[['Изменить','editDue',id]]:[]),['Добавить комментарий','comment',d.client],['Поставить напоминание','task',d.client],['Открыть клиента','open',d.client]];
+ const dialog=document.createElement('dialog');dialog.className='quick-search debt-menu';dialog.innerHTML=`<div class="quick-head"><h2>${esc(cname(d.client))}</h2><button class="ghost quick-close" aria-label="Закрыть">×</button></div><p>Остаток: <b>${rub(d.balance)}</b></p><div class="quick-results">${items.map(([label,action,key])=>`<button class="ghost" data-menu-action="${action}" data-key="${key}">${label}</button>`).join('')}</div>`;
+ document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.onclick=e=>{if(e.target===dialog||e.target.closest('.quick-close')){dialog.close();return}const b=e.target.closest('[data-menu-action]');if(!b)return;const act=b.dataset.menuAction,key=Number(b.dataset.key);dialog.close();if(act==='open'){activeContract=0;location.hash='client/'+key}else openForm(act,key)};dialog.showModal();
+}
 function schedule(rows,compact=false){
  const cols=['Срок','По графику','Остаток','Состояние','Действие'];
  return table(compact?cols:['Клиент',...cols],rows.map(d=>{
-  const data=[d.due?dt(d.due):'<span class="muted">Без срока</span>',rub(d.cents),rub(d.balance),`<span class="pill ${d.balance&&d.due&&d.due<S.date?'alert':''}">${!d.balance?'Оплачен':d.due&&d.due<S.date?'Просрочен':d.balance<d.cents?'Частично оплачен':d.due?'Ожидается':'Срок не назначен'}</span>${d.promise?`<br><small>Следующий платёж: ${dt(d.promise)}</small>`:''}`,d.balance?`<div class="actions">${can('finance','admin','lead')?button('Оплата','payment',d.id):''}${button('Следующий платёж','promise',d.id)}${governance()?button('Изменить','editDue',d.id):''}</div>`:can('admin','lead')?button('Изменить','editDue',d.id):'—'];
+  const data=[d.due?dt(d.due):'<span class="muted">Без срока</span>',rub(d.cents),rub(d.balance),`<span class="pill ${d.balance&&d.due&&d.due<S.date?'alert':''}">${!d.balance?'Оплачен':d.due&&d.due<S.date?'Просрочен':d.balance<d.cents?'Частично оплачен':d.due?'Ожидается':'Срок не назначен'}</span>${d.promise?`<br><small>Следующий платёж: ${dt(d.promise)}</small>`:''}`,debtActions(d)];
   return compact?data:[`${link(d.client)}`,...data];
  }));
 }
@@ -745,6 +755,7 @@ root.onclick=async e=>{
    case 'clientPeriod':clientMonth=b.dataset.id;draw('filters');return;
    case 'clientShift':clientMonth=shiftMonth(clientMonth||S.date,id).slice(0,7);draw('filters');return;
    case 'clearClients':search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';draw('filters');return;
+   case 'debtMenu':showDebtMenu(id);return;
    case 'clearDebt':debtOwner=debtMonth=debtClient=debtKind=debtMin='';draw('filters');return;
    case 'clearPayments':paymentOwner=paymentMonth=paymentClient='';draw('filters');return;
    case 'homePeriod':homePeriod=b.dataset.id;homeDate='';draw('metrics');return;
