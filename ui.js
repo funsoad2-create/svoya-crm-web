@@ -294,7 +294,7 @@ function taskTable(rows){
  return table(['Задача','Клиент','Исполнитель','Срок','Статус'],rows.map(t=>{
   const completion=t.done?'Выполнена':(t.owner===S.me.id||can('admin','lead')?button('Завершить','done',t.id):'Открыта');
   const edit=can('admin','lead')&&t.inst===null?button('Изменить','editTask',t.id):'';
-  return [esc(t.title),link(t.client),esc(uname(t.owner)),dt(t.due),`<div class="actions">${completion}${edit}</div>`];
+  return [esc(journalText(t.title)),link(t.client),esc(uname(t.owner)),dt(t.due),`<div class="actions">${completion}${edit}</div>`];
  }),'Задач пока нет');
 }
 function clientAmounts(id){
@@ -302,7 +302,7 @@ function clientAmounts(id){
  if(!values?.contract&&S.contracts.some(row=>row.client===id))return '';
  const money=cents=>cents==null?'—':rub(cents);
  const debt=values?.contract?sum(S.dues.filter(d=>d.contract===values.contract),'balance'):null;
- return `<section class="client-values"><div class="line"><h2>Договор по карточке</h2>${can('admin','lead')?button(values?.contract?'Изменить суммы':'Добавить суммы','clientAmounts',id):''}</div>
+ return `<section class="client-values"><div class="line"><h2>Договор по карточке</h2>${can('admin','lead')?button(values?.contract?'Изменить сумму и график':'Создать договор',values?.contract?'editContract':'contract',values?.contract||id):''}</div>
  <div class="value-pair"><div><small>Сумма договора</small><strong>${money(values?.agreed)}</strong></div>
  <div><small>Первый платёж${values?.paid_on?' · '+dt(values.paid_on):''}</small><strong>${values?.contract?rub(values.advance??0):money(values?.advance)}</strong></div>
  <div><small>Остаток к оплате</small><strong>${money(debt)}</strong></div></div></section>`;
@@ -315,9 +315,9 @@ function clientComments(id){
 }
 function schedule(rows,compact=false){
  const cols=['Срок','По графику','Остаток','Состояние','Действие'];
- return table(compact?cols:['Клиент / договор',...cols],rows.map(d=>{
-  const data=[d.due?dt(d.due):'<span class="muted">Без срока</span>',rub(d.cents),rub(d.balance),`<span class="pill ${d.balance&&d.due&&d.due<S.date?'alert':''}">${!d.balance?'Оплачен':d.due&&d.due<S.date?'Просрочен':d.balance<d.cents?'Частично оплачен':d.due?'Ожидается':'Срок не назначен'}</span>${d.promise?`<br><small>Обещано ${dt(d.promise)}</small>`:''}`,d.balance?`<div class="actions">${can('finance','admin','lead')?button('Оплата','payment',d.id):''}${button('Обещание','promise',d.id)}${governance()?button('Изменить','editDue',d.id):''}</div>`:can('admin','lead')?button('Изменить','editDue',d.id):'—'];
-  return compact?data:[`${link(d.client)}<br><small>№ ${esc(d.num)}</small>`,...data];
+ return table(compact?cols:['Клиент',...cols],rows.map(d=>{
+  const data=[d.due?dt(d.due):'<span class="muted">Без срока</span>',rub(d.cents),rub(d.balance),`<span class="pill ${d.balance&&d.due&&d.due<S.date?'alert':''}">${!d.balance?'Оплачен':d.due&&d.due<S.date?'Просрочен':d.balance<d.cents?'Частично оплачен':d.due?'Ожидается':'Срок не назначен'}</span>${d.promise?`<br><small>Следующий платёж: ${dt(d.promise)}</small>`:''}`,d.balance?`<div class="actions">${can('finance','admin','lead')?button('Оплата','payment',d.id):''}${button('Следующий платёж','promise',d.id)}${governance()?button('Изменить','editDue',d.id):''}</div>`:can('admin','lead')?button('Изменить','editDue',d.id):'—'];
+  return compact?data:[`${link(d.client)}`,...data];
  }));
 }
 function contractsBlock(id){
@@ -325,9 +325,9 @@ function contractsBlock(id){
  const selected=contracts.find(c=>c.id===activeContract)||contracts[0];
  if(!selected)return sect('Договоры и график платежей',(governance()?button('+ Создать договор с графиком','contract',id):'')+none('Добавьте первый договор и график его платежей'));
  const dues=S.dues.filter(d=>d.contract===selected.id);
- const chips=contracts.map(c=>button('№ '+c.num,'showContract',c.id,c.id===selected.id?'active':'ghost')).join('');
+ const chips=contracts.map(c=>button('Договор от '+dt(c.signed_on)+' · '+rub(sum(S.dues.filter(d=>d.contract===c.id),'cents')),'showContract',c.id,c.id===selected.id?'active':'ghost')).join('');
  const total=sum(dues,'cents'),balance=sum(dues,'balance');
- return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить договор','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
+ return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить сумму и график','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
 }
 function debtContent(){
  const floor=Number(debtMin)*100,near=shiftDays(S.date,3);
@@ -356,14 +356,16 @@ function paymentContent(){
  return filters+sect('График платежей',schedule(scheduled))+sect('Фактические поступления',receipts(received));
 }
 function receipts(rows){
- const cols=['Дата','Клиент','Договор','Поступило','Внёс'];
+ const cols=['Дата','Клиент','Поступило','Внёс'];
  const admin=can('admin','lead');
  return table(admin?[...cols,'Действие']:cols,rows.map(p=>{
-  const cells=[dt(p.paid),link(p.client),esc(p.num),rub(p.cents),esc(uname(p.actor))];
+  const cells=[dt(p.paid),link(p.client),rub(p.cents),esc(uname(p.actor))];
   return admin?[...cells, '<div class="actions">'+button('Исправить оплату','editPayment',p.id)+(can('admin')?button('Удалить','deletePayment',p.id,'danger-outline'):'')+'</div>' ]:cells;
  }));
 }
 function journalText(body){
+ for(const c of S.contracts){if(c.num&&body.includes(c.num))body=body.replaceAll('№ '+c.num,'').replaceAll(c.num,'')}
+ body=body.replace(/Обещана оплата/g,'Следующий платёж').replace(/нарушенное обещание/g,'пропущенный следующий платёж');
  if(body.startsWith('Создан клиент «'))return 'Создан Клиент «'+body.slice('Создан клиент «'.length);
  if(body==='Импортирована карточка клиента из таблицы')return 'Импортирована карточка Клиента из таблицы';
  if(body.startsWith('План на '))return body.replace(/, клиентов (\d+)$/,', Клиентов $1');
@@ -373,7 +375,7 @@ function journal(rows){return table(['Дата и время (МСК)','Сотр
 function content(k,id){
 if(k==='home')return overviewContent();
 if(k==='clients')return clientContent();
-if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section><div class="line"><div><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div><p>${esc(contactText(c)||(!c.links?.length?'Контакты не указаны':''))}</p><small>Ответственный · ${esc(uname(c.owner))}</small></div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+clientAmounts(id)+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',journal(S.history.filter(a=>a.client===id)))}
+if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section><div class="line"><div><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div><p>${esc(contactText(c)||(!c.links?.length?'Контакты не указаны':''))}</p><small>Ответственный · ${esc(uname(c.owner))}</small></div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',journal(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
 if(k==='debt')return debtContent();
 if(k==='tasks')return `<label><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`+sect('Напоминания по платежам',reminders(Infinity))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
@@ -391,7 +393,7 @@ function clientContent(){
  const cards=Array.from({length:6},(_,i)=>shiftMonth(anchor,i-5).slice(0,7)).map(month=>
   `<button class="month-tile ${selected===month?'chosen':''}" aria-pressed="${selected===month}" data-act="clientPeriod" data-id="${month}"><span>${esc(monthName(month))}</span><b>${months.get(month)||0}</b></button>`).join('');
  return `<section class="period-panel"><div class="period-toolbar"><div class="segmented">${button('Текущий месяц','currentMonth','','ghost')}${button('Все месяцы','clientPeriod','','ghost')}</div><div class="pager month-pager">${button('‹ Месяц','clientShift',-1)}${monthFilter('clientMonth','Месяц добавления',[current,...months.keys()],selected)}${button('Месяц ›','clientShift',1)}</div></div><div class="months">${cards}</div></section>
- <section><div class="list-tools"><label class="filter">Поиск<input id="search" placeholder="Имя, номер договора или ссылка" value="${esc(search)}"></label>${button('Сбросить фильтры','clearClients')}</div><div class="filters">
+ <section><div class="list-tools"><label class="filter">Поиск<input id="search" placeholder="Имя, контакт или ссылка" value="${esc(search)}"></label>${button('Сбросить фильтры','clearClients')}</div><div class="filters">
  ${selectFilter('status','Статус',[['','Все статусы'],...['Активный','Потенциальный','Архив'].map(x=>[x,x])],status)}
  ${selectFilter('clientOwner','Ответственный',usersFilter(),clientOwner)}
  ${selectFilter('clientLabel','Ярлык',[['','Все ярлыки'],...Object.entries(S.clientLabels),['none','Без ярлыка']],clientLabel)}
@@ -407,7 +409,7 @@ function clientRows(){
  for(const c of S.contracts)contracts.set(c.client,[...(contracts.get(c.client)||[]),c.num]);
  const clients=S.clients.filter(c=>{
   const debt=debts.get(c.id)||{},nums=contracts.get(c.id)||[],links=c.links||[];
-  const inSearch=[c.name,contactText(c),...nums,...links].join(' ').toLocaleLowerCase('ru').replace(/ё/g,'е').includes(q);
+  const inSearch=[c.name,contactText(c),...links].join(' ').toLocaleLowerCase('ru').replace(/ё/g,'е').includes(q);
   const paymentMatch=clientDebt==='due'?debt.balance:clientDebt==='late'?debt.late:clientDebt==='soon'?debt.soon:clientDebt==='undated'?debt.undated:clientDebt==='clear'?!debt.balance:true;
   return inSearch&&(!status||c.status===status)&&(q||!month||c.created_on?.slice(0,7)===month)
    &&(!clientOwner||String(c.owner)===clientOwner)&&(!clientLabel||(c.label||'none')===clientLabel)&&paymentMatch
@@ -452,21 +454,21 @@ const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select 
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);
 const customers=id=>clientSearchControl('formClient','Клиент',id,true);
 const scheduleCents=value=>{const v=String(value).replace(',','.');if(!/^\d{1,9}(\.\d{1,2})?$/.test(v))return 0;const [r,k='']=v.split('.');return Number(r)*100+Number(k.padEnd(2,'0'))};
-const line=(date=S.date,amount='')=>`<div class="schedule"><span class="schedule-index"></span>${field('Дата платежа','due','date',date)}${field('Сумма, ₽','amount','number',amount,'min="0.01" max="999999999.99" step="0.01"')}<button type="button" class="ghost schedule-remove" aria-label="Удалить строку">×</button></div>`;
-function contractSchedule(){
- return field('Общая сумма договора, ₽','total','number','','min="0.01" max="999999999.99" step="0.01"')+`<div class="schedule-editor"><h3>График платежей клиента</h3><p class="muted">Укажите даты и суммы вручную или сформируйте ежемесячный график. Плановые взносы не считаются полученной оплатой.</p><details class="schedule-auto"><summary>Распределить сумму по месяцам</summary><div class="schedule-auto-fields"><label>Количество взносов<input id="scheduleCount" type="number" min="1" max="240" step="1" value="4"></label><label>Дата первого взноса<input id="scheduleStart" type="date" value="${S.date}"></label><button type="button" id="scheduleGenerate">Сформировать</button></div></details><div id="schedule">${line()}</div><button type="button" class="ghost" id="another">+ Добавить платёж</button><div class="schedule-summary" aria-live="polite"><div><span>Распределено по графику</span><strong id="scheduleSum">0 ₽</strong></div><div><span id="scheduleRemainingLabel">Осталось распределить</span><strong id="scheduleRemaining">0 ₽</strong></div><progress id="scheduleProgress" max="100" value="0"></progress><p id="scheduleStatus">Введите сумму договора и график.</p></div></div>`;
+const line=(date=S.date,amount='',d=null,locked=false)=>`<div class="schedule" data-id="${d?.id||''}" data-locked="${locked?'1':'0'}"><span class="schedule-index"></span>${field('Дата платежа','due','date',date,'',!!date||!d)}${field(d&&d.cents>d.balance?'Сумма, ₽ · оплачено '+rub(d.cents-d.balance):'Сумма, ₽','amount','number',amount,'min="'+Math.max(.01,d?(d.cents-d.balance)/100:0)+'" max="999999999.99" step="0.01"')}<button type="button" class="ghost schedule-remove" aria-label="Удалить строку">×</button></div>`;
+function contractSchedule(dues=[],contract=null){
+ return field('Общая сумма договора, ₽','total','number',contract?sum(dues,'cents')/100:'','min="0.01" max="999999999.99" step="0.01"')+`<div class="schedule-editor"><h3>График платежей клиента</h3><p class="muted">Укажите даты и суммы вручную или сформируйте ежемесячный график. Плановые взносы не считаются полученной оплатой.</p><details class="schedule-auto" ${contract?'hidden':''}><summary>Распределить сумму по месяцам</summary><div class="schedule-auto-fields"><label>Количество взносов<input id="scheduleCount" type="number" min="1" max="240" step="1" value="4"></label><label>Дата первого взноса<input id="scheduleStart" type="date" value="${S.date}"></label><button type="button" id="scheduleGenerate">Сформировать</button></div></details><div id="schedule">${dues.length?dues.map(d=>line(d.due||'',d.cents/100,d,d.cents!==d.balance||S.clientValues.some(v=>v.inst===d.id))).join(''):line()}</div><button type="button" class="ghost" id="another">+ Добавить платёж</button><div class="schedule-summary" aria-live="polite"><div><span>Распределено по графику</span><strong id="scheduleSum">0 ₽</strong></div><div><span id="scheduleRemainingLabel">Осталось распределить</span><strong id="scheduleRemaining">0 ₽</strong></div><progress id="scheduleProgress" max="100" value="0"></progress><p id="scheduleStatus">Введите сумму договора и график.</p></div></div>`;
 }
 function updateSchedule(){
  const list=$('#schedule');if(!list)return;
  const rows=[...list.querySelectorAll('.schedule')],total=scheduleCents($('#fields [name=total]').value);
  const distributed=rows.reduce((n,r)=>n+scheduleCents(r.querySelector('[name=amount]').value),0),diff=total-distributed;
- rows.forEach((r,i)=>{r.querySelector('.schedule-index').textContent=String(i+1).padStart(2,'0');r.querySelector('.schedule-remove').disabled=rows.length===1});
+ rows.forEach((r,i)=>{r.querySelector('.schedule-index').textContent=String(i+1).padStart(2,'0');r.querySelector('.schedule-remove').disabled=rows.length===1||r.dataset.locked==='1'});
  $('#another').disabled=rows.length>=240;
  $('#scheduleSum').textContent=rub(distributed);
  $('#scheduleRemainingLabel').textContent=diff<0?'Превышение суммы':'Осталось распределить';
  $('#scheduleRemaining').textContent=rub(Math.abs(diff));
  $('#scheduleProgress').value=total?Math.min(100,distributed/total*100):0;
- const valid=total>0&&diff===0&&rows.every(r=>r.querySelector('[name=due]').value&&scheduleCents(r.querySelector('[name=amount]').value)>0);
+ const valid=total>0&&diff===0&&rows.every(r=>(r.querySelector('[name=due]').value||!r.querySelector('[name=due]').required)&&scheduleCents(r.querySelector('[name=amount]').value)>0);
  const summary=$('.schedule-summary');summary.dataset.ready=String(valid);summary.dataset.excess=String(diff<0);
  $('#scheduleStatus').textContent=valid?'График полностью сформирован':diff<0?'Сумма графика превышает сумму договора':!total?'Введите общую сумму договора':diff?'Распределите оставшуюся сумму':'Заполните даты и суммы всех взносов';
 }
@@ -496,7 +498,7 @@ let saving=null;
 function openForm(act,id){let fields='',extra={},title='';
 if(act==='overview'){title='Мой обзор';overviewDraft=structuredClone(S.overview||defaultOverview);fields=overviewWidgetFields()}
 if(act==='createClient'||act==='editClient'){const c=S.clients.find(x=>x.id===id)||{};title=c.id?'Редактирование Клиента':'Новый Клиент';extra={id,version:c.version};fields=field('Название','name','text',c.name)+`<label>Контакт<input name="contact" maxlength="500" value="${esc(contactText(c))}"></label><label>Ссылки <small class="muted">По одной ссылке на строку</small><textarea name="links" maxlength="4200">${esc(c.links?.join('\n')||'')}</textarea></label>`+options('Ответственный','owner',members(),c.owner||S.me.id)+options('Статус','status',['Активный','Потенциальный','Архив'].map(x=>[x,x]),c.status)+options('Ярлык','label',[['','Без ярлыка'],...Object.entries(S.clientLabels)],c.label||'',false)}
-if(act==='contract'){title='Новый договор';fields=customers(id)+field('Номер договора','num','text','','maxlength="80"')+field('Дата договора','signed','date',S.date,`max="${S.date}"`)+contractSchedule()}
+if(act==='contract'){title='Новый договор';fields=customers(id)+field('Дата договора','signed','date',S.date,`max="${S.date}"`)+contractSchedule()}
 if(act==='clientAmounts'){
  const v=S.clientValues.find(row=>row.client===id);
  const c=S.clients.find(row=>row.id===id);
@@ -518,12 +520,12 @@ if(act==='deleteContract'||act==='deletePayment'){
  extra={id,revision:record.revision};
  const dues=isContract?S.dues.filter(d=>d.contract===id):[];
  const payments=isContract?S.payments.filter(p=>p.contract===id):[];
- fields='<div class="delete-warning"><strong>'+ (isContract?'Договор № '+esc(record.num):'Платёж '+rub(record.cents)+' от '+dt(record.paid))+'</strong><p>'+ (isContract?'Из учёта будут исключены '+dues.length+' взн. на '+rub(sum(dues,'cents'))+' и '+payments.length+' плат. на '+rub(sum(payments,'cents'))+'. Связанные напоминания закроются.':'Задолженность увеличится на '+rub(record.cents)+'.')+'</p><p>История операции сохранится. Восстановление через интерфейс недоступно.</p></div><label class="delete-confirm"><input type="checkbox" name="confirm" required> Подтверждаю удаление</label>';
+ fields='<div class="delete-warning"><strong>'+ (isContract?'Договор от '+dt(record.signed_on):'Платёж '+rub(record.cents)+' от '+dt(record.paid))+'</strong><p>'+ (isContract?'Из учёта будут исключены '+dues.length+' взн. на '+rub(sum(dues,'cents'))+' и '+payments.length+' плат. на '+rub(sum(payments,'cents'))+'. Связанные напоминания закроются.':'Задолженность увеличится на '+rub(record.cents)+'.')+'</p><p>История операции сохранится. Восстановление через интерфейс недоступно.</p></div><label class="delete-confirm"><input type="checkbox" name="confirm" required> Подтверждаю удаление</label>';
 }
 if(act==='editContract'){
  const c=S.contracts.find(row=>row.id===id);
- title='Изменить договор';extra={id,revision:c.revision};
- fields=field('Номер договора','num','text',c.num,'maxlength="80"')+field('Дата договора','signed','date',c.signed_on||S.date,`max="${S.date}"`);
+ title='Изменить сумму и график';extra={id,revision:c.revision};
+ fields=field('Дата договора','signed','date',c.signed_on||S.date,`max="${S.date}"`)+contractSchedule(S.dues.filter(d=>d.contract===c.id),c);extra.versions=S.dues.filter(d=>d.contract===c.id).map(d=>({id:d.id,revision:d.revision,balance:d.balance}));
 }
 if(act==='editPayment'){
  const p=S.payments.find(row=>row.id===id),d=S.dues.find(row=>row.id===p.inst);
@@ -550,16 +552,16 @@ if(act==='editDue'||act==='addDue'){
  const edit=act==='editDue';
  title=edit?'Изменить взнос':'Новый взнос';
  extra=edit?{inst:id,revision:d.revision}:{contract:id};
- fields=`<p>Договор № ${esc(edit?d.num:c.num)}${edit?' · Уже оплачено '+rub(d.cents-d.balance):''}</p>`+
+ fields=`<p>Договор клиента${edit?' · Уже оплачено '+rub(d.cents-d.balance):''}</p>`+
   field('Срок платежа','due','date',edit?d.due:S.date,'',!edit)+field('Сумма, ₽','amount','number',edit?d.cents/100:'','step="0.01" min="'+(edit?Math.max(.01,(d.cents-d.balance)/100):.01)+'"');
- if(edit&&d.promise)fields+='<p class="muted">При переносе срока обещание оплаты нужно будет указать заново.</p>';
+ if(edit&&d.promise)fields+='<p class="muted">При переносе срока дату следующего платежа нужно будет указать заново.</p>';
 }
 if(act==='plan'){
  const {start,label,plan}=periodValues(reportMode,reportDate||S.date);
  title='План команды';extra={period:reportMode,starts:start,revision:plan?.revision??0};
  fields=`<p>${esc(label)}</p>`+field('Цель по поступлениям, ₽','amount','number',plan?plan.cents/100:0,'min="0" step="0.01"')+field('Цель по новым Клиентам','clients','number',plan?.clients??0,'min="0" step="1"')+'<p class="muted">Общий план виден всем сотрудникам.</p>';
 }
-if(act==='payment'||act==='promise'){const d=S.dues.find(x=>x.id===id);extra={inst:id};title=act==='payment'?'Регистрация оплаты':'Обещание оплаты';fields=`<p>${esc(cname(d.client))} · № ${esc(d.num)}<br>Остаток ${rub(d.balance)}</p>`;if(act==='payment'){extra.ref=crypto.randomUUID();fields+=field('Фактическая дата','paid','date',S.date,`max="${S.date}"`)+field('Сумма, ₽','amount','number','','step="0.01" min="0.01" max="'+d.balance/100+'"')}else fields+=field('Обещанная дата','promise','date',S.date)}
+if(act==='payment'||act==='promise'){const d=S.dues.find(x=>x.id===id);extra={inst:id};title=act==='payment'?'Регистрация оплаты':'Следующий платёж';fields=`<p>${esc(cname(d.client))}<br>Остаток ${rub(d.balance)}</p>`;if(act==='payment'){extra.ref=crypto.randomUUID();fields+=field('Фактическая дата','paid','date',S.date,`max="${S.date}"`)+field('Сумма, ₽','amount','number','','step="0.01" min="0.01" max="'+d.balance/100+'"')}else fields+=field('Дата следующего платежа','promise','date',S.date)}
 if(act==='comment'||act==='editComment'){
  const c=act==='editComment'?S.comments.find(row=>row.id===id):null;
  title=c?'Изменить комментарий':'Комментарий';
@@ -571,7 +573,7 @@ if(act==='user'){title='Новый сотрудник';fields=field('Имя','na
 if(act==='access'){const u=S.users.find(x=>x.id===id);title='Доступ · '+u.name;extra.id=id;fields=options('Роль','role',Object.entries(S.roles),u.role)+options('Учётная запись','active',[[1,'Активна'],[0,'Отключена']],u.active)}
 if(act==='settings'){title='Сроки напоминаний';fields=[['За сколько дней до платежа','early'],['Повтор при просрочке, дней','repeat'],['Контроль руководителя, дней','escalate']].map(([l,k])=>field(l,k,'number',S.settings[k],'min="1" max="90"')).join('')}
 if(act==='password'){title='Смена пароля';fields=field('Текущий пароль','old','password')+field('Новый пароль','password','password','','minlength="12" autocomplete="new-password"')}
-const destructive=act==='deleteContract'||act==='deletePayment';$('#submit').textContent=destructive?'Удалить':'Сохранить';$('#submit').classList.toggle('danger-solid',destructive);$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';saving={act,extra};modal.showModal();modal.classList.toggle('schedule-dialog',act==='contract');if(act==='contract'){updateSchedule();$('#another').onclick=()=>{const list=$('#schedule');if(list.children.length>=240)return;const last=list.lastElementChild.querySelector('[name=due]').value||S.date;list.insertAdjacentHTML('beforeend',line(last));updateSchedule();list.lastElementChild.querySelector('[name=due]').focus()};$('#scheduleGenerate').onclick=generateSchedule;}
+const destructive=act==='deleteContract'||act==='deletePayment';$('#submit').textContent=destructive?'Удалить':'Сохранить';$('#submit').classList.toggle('danger-solid',destructive);$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';saving={act,extra};modal.showModal();modal.classList.toggle('schedule-dialog',['contract','editContract'].includes(act));if(['contract','editContract'].includes(act)){updateSchedule();$('#another').onclick=()=>{const list=$('#schedule');if(list.children.length>=240)return;const last=list.lastElementChild.querySelector('[name=due]').value||S.date;list.insertAdjacentHTML('beforeend',line(last));updateSchedule();list.lastElementChild.querySelector('[name=due]').focus()};$('#scheduleGenerate').onclick=generateSchedule;}
 }
 $('#cancel').onclick=$('#close').onclick=()=>modal.close();
 $('#form').onsubmit=async e=>{
@@ -581,7 +583,7 @@ $('#form').onsubmit=async e=>{
  try{
   const data={...Object.fromEntries(new FormData(e.target)),...extra};
   if(['contract','task'].includes(act)&&!S.clients.some(c=>String(c.id)===String(data.client)))throw new Error('Выберите клиента из результатов поиска');
-  if(act==='contract'){data.rows=[...e.target.querySelectorAll('.schedule')].map(row=>({due:row.querySelector('[name=due]').value,amount:row.querySelector('[name=amount]').value}));if(!scheduleCents(data.total)||data.rows.reduce((n,r)=>n+scheduleCents(r.amount),0)!==scheduleCents(data.total))throw new Error('Сумма графика должна совпадать с суммой договора');delete data.due;delete data.amount;}
+  if(['contract','editContract'].includes(act)){data.rows=[...e.target.querySelectorAll('.schedule')].map(row=>({id:row.dataset.id||undefined,due:row.querySelector('[name=due]').value,amount:row.querySelector('[name=amount]').value}));if(!scheduleCents(data.total)||data.rows.reduce((n,r)=>n+scheduleCents(r.amount),0)!==scheduleCents(data.total))throw new Error('Сумма графика должна совпадать с суммой договора');delete data.due;delete data.amount;}
   if(act==='deleteContract'||act==='deletePayment')data.confirm=data.confirm==='on';
   if(act==='access')data.active=data.active==='1';
   if(act==='editTask')data.done=data.done==='1';
@@ -597,14 +599,14 @@ $('#form').onsubmit=async e=>{
  finally{busy=false;$('#submit').disabled=false}
 };
 $('#fields').oninput=e=>{
- if(saving?.act==='contract'){updateSchedule();return}
+ if(['contract','editContract'].includes(saving?.act)){updateSchedule();return}
  if(saving?.act!=='overview')return;
  const control=e.target,{overviewGroup,overviewKey}=control.dataset;
  if(overviewGroup)overviewDraft[overviewGroup].find(item=>item.key===overviewKey).shown=control.checked;
  else if(['period','scope'].includes(control.name))overviewDraft[control.name]=control.value;
 };
 $('#fields').onclick=e=>{
- if(saving?.act==='contract'){const remove=e.target.closest('.schedule-remove');if(remove&&$('#schedule').children.length>1){remove.closest('.schedule').remove();updateSchedule()}return}
+ if(['contract','editContract'].includes(saving?.act)){const remove=e.target.closest('.schedule-remove');if(remove&&!remove.disabled&&$('#schedule').children.length>1){remove.closest('.schedule').remove();updateSchedule()}return}
  if(saving?.act!=='overview')return;
  const b=e.target.closest('button');
  if(!b)return;
