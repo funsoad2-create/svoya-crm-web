@@ -494,3 +494,12 @@ nav button.active{background:linear-gradient(115deg,#56805d,#315e49);box-shadow:
 @media(prefers-reduced-motion:no-preference){
  :is(.motion-page,.motion-metrics) .analytics-structure svg .analytics-arc{animation:svoya-fade 600ms ease both}
 }
+
+/* Keep table values intact; only the table frame scrolls when space is limited. */
+article,article>section,#clientRows,.table-frame{min-width:0}
+.table-frame{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.table-frame table{width:100%;min-width:max-content;table-layout:auto}
+.table-frame th,.table-frame td,.table-frame td :is(button,a,span,small,b,strong,time){white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none}
+.table-frame td .actions,.table-frame .client-name{flex-wrap:nowrap}
+.table-frame .client-identity{width:max-content}
+.table-frame td button{max-width:none}
