@@ -234,7 +234,7 @@ function overviewContent(){
  const pager=selected?`<div class="pager">${button('←','homeShift',-1)}<b>${esc(selected.label)}</b>${button('→','homeShift',1)}${button('Сегодня','homeToday')}</div>`:'';
  return `<section class="period-panel overview-toolbar"><div class="period-toolbar"><div class="segmented" aria-label="Период обзора">${toggles(overviewPeriods,period,'homePeriod')}</div>${pager}</div>
  <div class="segmented overview-scope" aria-label="Чьи показатели">${toggles(overviewScopes,scope,'homeScope')}</div></section>`
- + (cards.length?statsCards(cards):'') + config.panels.filter(item=>item.shown).map(item=>panels[item.key]()).join('');
+ + (cards.length?statsCards(cards).replace('class="stats"','class="stats balanced-overview" data-count="'+cards.length+'"'):'') + config.panels.filter(item=>item.shown).map(item=>panels[item.key]()).join('');
 }
 function expectedDate(d){return d.promise||d.due}
 function forecastPanel(source){
