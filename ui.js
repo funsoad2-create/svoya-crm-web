@@ -283,7 +283,7 @@ function contractsBlock(id){
  const dues=S.dues.filter(d=>d.contract===selected.id);
  const chips=contracts.map(c=>button('№ '+c.num,'showContract',c.id,c.id===selected.id?'active':'ghost')).join('');
  const total=sum(dues,'cents'),balance=sum(dues,'balance');
- return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить договор','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
+ return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить договор','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
 }
 function debtContent(){
  const floor=Number(debtMin)*100,near=shiftDays(S.date,3);
@@ -316,7 +316,7 @@ function receipts(rows){
  const admin=can('admin','lead');
  return table(admin?[...cols,'Действие']:cols,rows.map(p=>{
   const cells=[dt(p.paid),link(p.client),esc(p.num),rub(p.cents),esc(uname(p.actor))];
-  return admin?[...cells,button('Исправить оплату','editPayment',p.id)]:cells;
+  return admin?[...cells, '<div class="actions">'+button('Исправить оплату','editPayment',p.id)+(can('admin')?button('Удалить','deletePayment',p.id,'danger-outline'):'')+'</div>' ]:cells;
  }));
 }
 function journalText(body){
@@ -437,6 +437,17 @@ if(act==='clientAmounts'){
   +field('Дата первого платежа','paid','date',v?.paid_on||signed,`max="${S.date}"`,false)
   +'<p class="muted">Первый платёж будет учтён в поступлениях. Остаток попадёт в дебиторку. Срок остатка можно назначить в графике платежей.</p>';
 }
+if(act==='deleteContract'||act==='deletePayment'){
+ if(!can('admin'))return;
+ const isContract=act==='deleteContract';
+ const record=(isContract?S.contracts:S.payments).find(row=>row.id===id);
+ if(!record)return;
+ title=isContract?'Удаление договора':'Удаление платежа';
+ extra={id,revision:record.revision};
+ const dues=isContract?S.dues.filter(d=>d.contract===id):[];
+ const payments=isContract?S.payments.filter(p=>p.contract===id):[];
+ fields='<div class="delete-warning"><strong>'+ (isContract?'Договор № '+esc(record.num):'Платёж '+rub(record.cents)+' от '+dt(record.paid))+'</strong><p>'+ (isContract?'Из учёта будут исключены '+dues.length+' взн. на '+rub(sum(dues,'cents'))+' и '+payments.length+' плат. на '+rub(sum(payments,'cents'))+'. Связанные напоминания закроются.':'Задолженность увеличится на '+rub(record.cents)+'.')+'</p><p>История операции сохранится. Восстановление через интерфейс недоступно.</p></div><label class="delete-confirm"><input type="checkbox" name="confirm" required> Подтверждаю удаление</label>';
+}
 if(act==='editContract'){
  const c=S.contracts.find(row=>row.id===id);
  title='Изменить договор';extra={id,revision:c.revision};
@@ -488,7 +499,7 @@ if(act==='user'){title='Новый сотрудник';fields=field('Имя','na
 if(act==='access'){const u=S.users.find(x=>x.id===id);title='Доступ · '+u.name;extra.id=id;fields=options('Роль','role',Object.entries(S.roles),u.role)+options('Учётная запись','active',[[1,'Активна'],[0,'Отключена']],u.active)}
 if(act==='settings'){title='Сроки напоминаний';fields=[['За сколько дней до платежа','early'],['Повтор при просрочке, дней','repeat'],['Контроль руководителя, дней','escalate']].map(([l,k])=>field(l,k,'number',S.settings[k],'min="1" max="90"')).join('')}
 if(act==='password'){title='Смена пароля';fields=field('Текущий пароль','old','password')+field('Новый пароль','password','password','','minlength="12" autocomplete="new-password"')}
-$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';saving={act,extra};modal.showModal();if($('#another'))$('#another').onclick=()=>$('#schedule').insertAdjacentHTML('beforeend',line());
+const destructive=act==='deleteContract'||act==='deletePayment';$('#submit').textContent=destructive?'Удалить':'Сохранить';$('#submit').classList.toggle('danger-solid',destructive);$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';saving={act,extra};modal.showModal();if($('#another'))$('#another').onclick=()=>$('#schedule').insertAdjacentHTML('beforeend',line());
 }
 $('#cancel').onclick=$('#close').onclick=()=>modal.close();
 $('#form').onsubmit=async e=>{
@@ -498,6 +509,7 @@ $('#form').onsubmit=async e=>{
  try{
   const data={...Object.fromEntries(new FormData(e.target)),...extra};
   if(act==='contract')data.rows=[...e.target.querySelectorAll('.schedule')].map(row=>({due:row.querySelector('[name=due]').value,amount:row.querySelector('[name=amount]').value}));
+  if(act==='deleteContract'||act==='deletePayment')data.confirm=data.confirm==='on';
   if(act==='access')data.active=data.active==='1';
   if(act==='editTask')data.done=data.done==='1';
   if(act==='overview'){data.metrics=overviewDraft.metrics;data.panels=overviewDraft.panels;}
@@ -505,7 +517,7 @@ $('#form').onsubmit=async e=>{
   if(act==='password'){endSession();toast('Пароль изменён. Войдите снова.')}
   else{
    if(act==='overview'){homePeriod=homeScope=homeDate=''}
-   toast('Сохранено');
+   toast(act==='deleteContract'||act==='deletePayment'?'Удалено · учёт обновлён':'Сохранено');
    await refreshAfterWrite(act==='createClient'?result.client:null);
   }
  }catch(error){if(modal.open)$('#error').textContent=error.message}

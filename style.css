@@ -259,3 +259,36 @@ dialog::backdrop{background:#102b25a1}
 @media (max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:650px){.brand{font-size:21px}.brand .mark{width:37px;height:37px}.profile{padding-top:8px}}
 @media (max-width:490px){.chart-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-summary b{grid-column:1/-1}}
+
+/* Motion refresh — existing Svoya palette */
+.danger-outline{background:#f8e6e1;color:#823d33;border:1px solid #e8c5bc}
+.danger-solid{background:#a3493d;color:#fff}
+.delete-warning{background:#faf0eb;border:1px solid #e8c5bc;border-radius:14px;padding:18px;color:#693f36}
+.delete-warning p:last-child{margin-bottom:0}
+.delete-confirm{display:flex;align-items:center;gap:10px;padding:12px 0}
+.delete-confirm input{width:18px;height:18px;accent-color:#a3493d}
+@keyframes svoya-metric-in{from{opacity:0;transform:translateY(7px);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+@keyframes svoya-panel-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes svoya-success-in{from{opacity:0;transform:translateY(14px) scale(.93)}70%{transform:translateY(-2px) scale(1.015)}to{opacity:1;transform:none}}
+@keyframes svoya-warning-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ .motion-page > section:nth-of-type(-n+5){animation:svoya-panel-in 360ms var(--motion-ease) backwards}
+ .motion-page > section:nth-of-type(2){animation-delay:35ms}
+ .motion-page > section:nth-of-type(3){animation-delay:70ms}
+ .motion-page > section:nth-of-type(4){animation-delay:105ms}
+ .motion-page > section:nth-of-type(5){animation-delay:140ms}
+ :is(.motion-page,.motion-metrics,.motion-filters) .stats .card :is(b,strong){animation:svoya-metric-in 480ms var(--motion-ease) backwards}
+ :is(.motion-page,.motion-metrics) .chart-bar:not(.chart-zero){animation-duration:760ms}
+ :is(.motion-page,.motion-metrics) .chart-month:nth-child(2n) .chart-bar{animation-delay:70ms}
+ .motion-page .reminder-row:nth-child(-n+6){animation:svoya-panel-in 360ms var(--motion-ease) backwards}
+ .motion-page .reminder-row:nth-child(2n){animation-delay:55ms}
+ .motion-page .reminder-row:nth-child(3n){animation-delay:110ms}
+ dialog[open] .delete-warning{animation:svoya-warning-in 340ms var(--motion-ease) backwards}
+ #toast:not(:empty){animation:svoya-success-in 360ms var(--motion-ease) backwards}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine){
+ .reminder-row,.chart-month,.segmented button{transition:transform 200ms var(--motion-ease),background-color 200ms ease,box-shadow 200ms ease}
+ .reminder-row:hover{transform:translateX(3px)}
+ .chart-month:hover{transform:translateY(-3px)}
+ .segmented button:hover{transform:translateY(-1px)}
+}
