@@ -521,8 +521,7 @@ function clientRows(){
  ['Клиент','Контакт','Ответственный','Статус','Ярлык','Добавлен','Долг'],
  clients.map(c=>{
   const debt=debts.get(c.id);
-  const initials=(c.name.match(/[\p{L}\p{N}]+/gu)||[]).slice(0,2).map(word=>Array.from(word)[0]).join('').toLocaleUpperCase('ru');
-  return [`<div class="client-identity"><span class="client-avatar avatar-${c.id%3}" aria-hidden="true">${esc(initials||'·')}</span><div class="client-name">${link(c.id)}${debtBadge(debt)}</div></div>`,esc(contactText(c))||(c.links?.length?'Есть ссылки':'—'),esc(uname(c.owner)),esc(c.status),stage(c),dt(c.created_on),debt?.balance?rub(debt.balance):'—'];
+  return [`<div class="client-identity"><div class="client-name">${link(c.id)}${debtBadge(debt)}</div></div>`,esc(contactText(c))||(c.links?.length?'Есть ссылки':'—'),esc(uname(c.owner)),esc(c.status),stage(c),dt(c.created_on),debt?.balance?rub(debt.balance):'—'];
  }),
  'Клиентов по этим условиям нет');
 }

@@ -503,3 +503,6 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .table-frame td .actions,.table-frame .client-name{flex-wrap:nowrap}
 .table-frame .client-identity{width:max-content}
 .table-frame td button{max-width:none}
+
+/* Client names without decorative initials. */
+.table-frame .client-identity{min-width:0;gap:0}
