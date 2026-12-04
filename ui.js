@@ -4,7 +4,7 @@ import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes}
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let S,info,search='',status='',onlyMine=false,clientMonth=null,clientOwner='',clientLabel='',clientDebt='',debtOwner='',debtMonth='',debtClient='',reportMode='month',reportDate='',activeContract=0,busy=false,loading=false;
 let homePeriod='',homeScope='',homeDate='',reportOwner='',clientContract='',clientLinks='',clientSort='',debtKind='',debtMin='',paymentOwner='',paymentMonth='',paymentClient='',noticesOpen=false,overviewDraft;
-let chartMonth='';
+let chartMonth='',calendarMonth='',calendarDay='',dragWidget=null;
 const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
 const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}).format(n/100);
 const dt=v=>v?v.slice(0,10).split('-').reverse().join('.'):'—';
@@ -20,7 +20,7 @@ const sect=(title,body)=>`<section><h2>${esc(title)}</h2>${body}</section>`;
 const tabs={home:'Обзор',clients:'Клиенты',finance:'Платежи',debt:'Дебиторка',tasks:'Задачи',team:'Сотрудники',reports:'Отчёты',audit:'Журнал действий'};
 function route(){const [key,id]=location.hash.slice(1).split('/');return {key:key==='client'||Object.hasOwn(tabs,key)?key:'home',id:Number(id)}}
 let refreshVersion=0,sessionVersion=0,pollTimer,offline=false;
-const isEditing=()=>busy||modal.open||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.dataset.act==='chartMonth'||!!document.activeElement?.closest('[data-client-picker]');
+const isEditing=()=>busy||modal.open||!!document.querySelector('.quick-search[open]')||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.dataset.act==='chartMonth'||!!document.activeElement?.closest('[data-client-picker]');
 const connectionMessage='Нет связи с CRM. Показаны последние данные.';
 function connectionState(interrupted){
  offline=interrupted;
@@ -29,9 +29,9 @@ function connectionState(interrupted){
 }
 function endSession(){
  sessionVersion++;refreshVersion++;
- homePeriod=homeScope=homeDate=chartMonth='';noticesOpen=false;
+ homePeriod=homeScope=homeDate=chartMonth=calendarMonth=calendarDay='';noticesOpen=false;
  clearTimeout(pollTimer);connectionState(false);S=null;
- if(modal.open)modal.close();
+ if(modal.open)modal.close();document.querySelector('.quick-search[open]')?.close();
  login();
 }
 async function api(action,body){
@@ -224,6 +224,8 @@ function overviewContent(){
   trend:()=>sect('График поступлений',incomeTrend(scoped,selected)),
   structure:()=>sect('Структура оплат',paymentStructure(scoped)),
   team:()=>sect('Поступления по сотрудникам',teamIncome(scoped,selected)),
+  calendar:()=>sect('Финансовый календарь',financeCalendar(scoped)),
+  forecast:()=>sect('Прогноз поступлений',forecastPanel(scoped)),
   alerts:()=>sect('Требуют внимания',reminders(6,scope==='mine')),
   tasks:()=>sect('Мои открытые задачи',taskTable(S.tasks.filter(t=>!t.done&&t.owner===S.me.id)))
  };
@@ -233,6 +235,30 @@ function overviewContent(){
  return `<section class="period-panel overview-toolbar"><div class="period-toolbar"><div class="segmented" aria-label="Период обзора">${toggles(overviewPeriods,period,'homePeriod')}</div>${pager}</div>
  <div class="segmented overview-scope" aria-label="Чьи показатели">${toggles(overviewScopes,scope,'homeScope')}</div></section>`
  + (cards.length?statsCards(cards):'') + config.panels.filter(item=>item.shown).map(item=>panels[item.key]()).join('');
+}
+function expectedDate(d){return d.promise||d.due}
+function forecastPanel(source){
+ const open=source.dues.filter(d=>d.balance>0),future=days=>sum(open.filter(d=>expectedDate(d)>=S.date&&expectedDate(d)<shiftDays(S.date,days)),'balance');
+ const seven=future(7),thirty=future(30),late=sum(open.filter(d=>d.due&&d.due<S.date),'balance');
+ return statsCards([['Ближайшие 7 дней',rub(seven),'lime'],['Ближайшие 30 дней',rub(thirty),'mint'],['Просрочено по графику',rub(late),'rose']])+'<p class="report-note">Ожидаемые остатки по графику с учётом даты следующего платежа. Это не гарантия поступления. Просрочка показана отдельно и может пересекаться с прогнозом.</p>';
+}
+function financeCalendar(source){
+ const month=(calendarMonth||S.date).slice(0,7),start=month+'-01',end=shiftMonth(start,1),days=Math.round((Date.parse(end)-Date.parse(start))/86400000),offset=(new Date(start).getUTCDay()+6)%7;
+ const selected=calendarDay?.startsWith(month)?calendarDay:(S.date.startsWith(month)?S.date:start);
+ const open=source.dues.filter(d=>d.balance>0&&expectedDate(d)?.startsWith(month)),byDay=new Map();
+ for(const d of open){const date=expectedDate(d);if(!byDay.has(date))byDay.set(date,[]);byDay.get(date).push(d)}
+ const cells=Array.from({length:days},(_,i)=>{const date=shiftDays(start,i),rows=byDay.get(date)||[],value=sum(rows,'balance');return `<button class="calendar-cell ${value?'has-money':''} ${date<S.date&&value?'calendar-late':''}" data-act="calendarDay" data-date="${date}" aria-pressed="${date===selected}" aria-label="${dt(date)}, ${rub(value)}"><b>${i+1}</b>${value?`<small>${esc(new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1}).format(value/100))} ₽</small>`:''}</button>`}).join('');
+ return `<div class="calendar-tools"><button class="ghost" data-act="calendarShift" data-id="-1" aria-label="Предыдущий месяц">←</button><b>${esc(monthName(month))}</b><button class="ghost" data-act="calendarShift" data-id="1" aria-label="Следующий месяц">→</button>${button('Сегодня','calendarToday')}</div><div class="calendar-grid">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>`<small>${d}</small>`).join('')}${'<span></span>'.repeat(offset)}${cells}</div><div class="calendar-detail"><div class="line"><b>${dt(selected)} · ожидается</b><strong>${rub(sum(byDay.get(selected)||[],'balance'))}</strong></div>${(byDay.get(selected)||[]).map(d=>`<div class="calendar-client"><div>${link(d.client)}<small>${esc(uname(d.owner))}</small></div><b>${rub(d.balance)}</b>${can('admin','lead','finance')?button('Оплата','payment',d.id):''}</div>`).join('')||none('На этот день платежей нет')}</div>`;
+}
+function quickSearch(){
+ if(!S||modal.open)return;
+ const dialog=document.createElement('dialog');dialog.className='quick-search';dialog.innerHTML='<div class="quick-head"><h2>Быстрый поиск</h2><button class="ghost quick-close" aria-label="Закрыть">×</button></div><input class="quick-input" type="search" placeholder="Имя, телефон, ссылка или раздел" autocomplete="off"><div class="quick-results"></div><small>Enter — открыть первый результат · Esc — закрыть</small>';
+ document.body.append(dialog);const input=dialog.querySelector('input'),results=dialog.querySelector('.quick-results');
+ function render(){const q=normalizeClientSearch(input.value),digits=q.replace(/\D/g,'');const clients=q?S.clients.filter(c=>normalizeClientSearch([c.name,contactText(c),...(c.links||[])].join(' ')).includes(q)||(digits.length>=3&&contactText(c).replace(/\D/g,'').includes(digits))).slice(0,12):[];const pages=Object.entries(tabs).filter(([k,v])=>(k!=='audit'||can('admin','lead'))&&(!q||normalizeClientSearch(v).includes(q)));results.innerHTML=clients.map(c=>`<button class="ghost" data-destination="client/${c.id}"><b>${esc(c.name)}</b><small>${esc(uname(c.owner))}</small></button>`).join('')+pages.map(([k,v])=>`<button class="ghost" data-destination="${k}">${esc(v)}</button>`).join('')||none('Ничего не найдено')}
+ const go=b=>{if(!b)return;activeContract=0;dialog.close();location.hash=b.dataset.destination};
+ input.oninput=render;dialog.onclick=e=>{if(e.target.closest('.quick-close')||e.target===dialog)dialog.close();else go(e.target.closest('[data-destination]'))};
+ input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go(results.querySelector('button'))}if(e.key==='ArrowDown'){e.preventDefault();results.querySelector('button')?.focus()}};
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});render();dialog.showModal();input.focus();
 }
 function incomeTrend(source,period){
  const end=period?.end||shiftDays(S.date,1),start=period?.start||source.payments.map(p=>p.paid).sort()[0]||S.date;
@@ -435,11 +461,12 @@ function journalText(body){
  if(body.startsWith('План на '))return body.replace(/, клиентов (\d+)$/,', Клиентов $1');
  return body;
 }
+function clientTimeline(rows){return rows.length?`<div class="client-timeline">${rows.map((a,i)=>`<div class="timeline-event" style="--i:${Math.min(i,8)}"><span class="timeline-dot"></span><div><b>${esc(journalText(a.body))}</b><small>${esc(uname(a.actor))} · ${new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})}</small></div></div>`).join('')}</div>`:none('История пока пуста')}
 function journal(rows){return table(['Дата и время (МСК)','Сотрудник','Действие'],rows.map(a=>[new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}),esc(uname(a.actor)),esc(journalText(a.body))]))}
 function content(k,id){
 if(k==='home')return overviewContent();
 if(k==='clients')return clientContent();
-if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',journal(S.history.filter(a=>a.client===id)))}
+if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',clientTimeline(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
 if(k==='debt')return debtContent();
 if(k==='tasks')return `<label><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`+sect('Напоминания по платежам',reminders(Infinity))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
@@ -506,6 +533,7 @@ function animateResults(element){
 }
 function draw(motion=''){if(!S)return;const previous=new Map([...root.querySelectorAll('[data-metric-value]')].map(el=>[el.dataset.metricKey,Number(el.dataset.metricValue)]));const {key:k,id}=route(),active=k==='client'?'clients':k,actions=[];
 if(k==='home')actions.push(button('Настроить обзор','overview'));
+actions.unshift(button('Поиск · ⌘ K','quickSearch'));
 if(['home','clients'].includes(k)&&can('staff','admin','lead'))actions.push(button('+ Клиент','createClient','',''));
 if(k==='client'&&can('admin','lead','staff'))actions.push(button('Редактировать','editClient',id));
 if(['client','finance'].includes(k)&&can('admin','finance','lead')&&S.clients.length)actions.push(button('+ Договор','contract',id||'',''));
@@ -547,7 +575,7 @@ function generateSchedule(){
 }
 
 function overviewWidgetList(group,items,labels){
- return `<div id="overview-${group}" class="widget-list">${items.map((item,index)=>`<div class="widget-setting"><label><input type="checkbox" data-overview-group="${group}" data-overview-key="${item.key}" ${item.shown?'checked':''}> ${labels[item.key]}</label>
+ return `<div id="overview-${group}" class="widget-list">${items.map((item,index)=>`<div class="widget-setting" data-widget-group="${group}" data-widget-index="${index}"><span class="widget-grip" draggable="true" title="Перетащить" aria-hidden="true">⠿</span><label><input type="checkbox" data-overview-group="${group}" data-overview-key="${item.key}" ${item.shown?'checked':''}> ${labels[item.key]}</label>
  <div class="actions"><button type="button" class="ghost" data-order="${group}" data-index="${index}" data-step="-1" aria-label="Выше: ${labels[item.key]}" ${index===0?'disabled':''}>↑</button>
  <button type="button" class="ghost" data-order="${group}" data-index="${index}" data-step="1" aria-label="Ниже: ${labels[item.key]}" ${index===items.length-1?'disabled':''}>↓</button></div></div>`).join('')}</div>`;
 }
@@ -662,6 +690,10 @@ $('#form').onsubmit=async e=>{
  }catch(error){if(modal.open)$('#error').textContent=error.message}
  finally{busy=false;$('#submit').disabled=false}
 };
+$('#fields').ondragstart=e=>{const row=e.target.closest('.widget-setting');if(saving?.act!=='overview'||!row)return;dragWidget={group:row.dataset.widgetGroup,index:Number(row.dataset.widgetIndex)};e.dataTransfer.setData('text/plain','widget');e.dataTransfer.effectAllowed='move';row.classList.add('widget-dragging')};
+$('#fields').ondragover=e=>{const row=e.target.closest('.widget-setting');if(dragWidget&&row?.dataset.widgetGroup===dragWidget.group){e.preventDefault();e.dataTransfer.dropEffect='move'}};
+$('#fields').ondrop=e=>{const row=e.target.closest('.widget-setting');if(!dragWidget||row?.dataset.widgetGroup!==dragWidget.group)return;e.preventDefault();const {group,index}=dragWidget,j=Number(row.dataset.widgetIndex),items=overviewDraft[group];items.splice(j,0,items.splice(index,1)[0]);dragWidget=null;$('#overview-'+group).outerHTML=overviewWidgetList(group,items,group==='metrics'?metricLabels:panelLabels);animateResults($('#overview-'+group))};
+$('#fields').ondragend=()=>{dragWidget=null;$('#fields').querySelectorAll('.widget-dragging').forEach(e=>e.classList.remove('widget-dragging'))};
 $('#fields').oninput=e=>{
  if(['contract','editContract'].includes(saving?.act)){updateSchedule();return}
  if(saving?.act!=='overview')return;
@@ -690,6 +722,10 @@ root.onclick=async e=>{
  const a=b.dataset.act,id=Number(b.dataset.id);
  try{
   switch(a){
+   case 'quickSearch':quickSearch();return;
+   case 'calendarDay':calendarDay=b.dataset.date;draw('filters');return;
+   case 'calendarShift':calendarMonth=shiftMonth(calendarMonth||S.date,id);calendarDay='';draw('filters');return;
+   case 'calendarToday':calendarMonth=calendarDay='';draw('filters');return;
    case 'currentMonth':clientMonth=null;search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';location.hash='clients';draw();return;
    case 'clientPeriod':clientMonth=b.dataset.id;draw('filters');return;
    case 'clientShift':clientMonth=shiftMonth(clientMonth||S.date,id).slice(0,7);draw('filters');return;
@@ -772,7 +808,7 @@ function dismissNotices(){
  if(trigger)trigger.setAttribute('aria-expanded','false');
 }
 document.addEventListener('click',e=>{if(!e.target.closest?.('.notices'))dismissNotices()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissNotices()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissNotices();if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&S){e.preventDefault();if(!document.querySelector('.quick-search[open]'))quickSearch()}});
 window.onhashchange=()=>{noticesOpen=false;draw('page')};
 window.addEventListener('online',()=>{
  if(S&&!loading)void backgroundRefresh();
