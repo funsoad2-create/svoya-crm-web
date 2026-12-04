@@ -273,7 +273,15 @@ function incomeTrend(source,period){
 function paymentStructure(source){
  const total=sum(source.dues,'cents'),paid=sum(source.dues,'cents')-sum(source.dues,'balance'),late=sum(source.dues.filter(d=>d.due&&d.due<S.date),'balance'),pending=total-paid-late;
  const parts=[['Оплачено',paid,'#387b58'],['Ожидается',pending,'#e9d4a3'],['Просрочено',late,'#d7a598']];let offset=0;
- const arcs=parts.map(([label,value,color])=>{const fraction=total?value/total*100:0,at=offset;offset+=fraction;return `<circle class="analytics-arc" cx="70" cy="70" r="52" pathLength="100" fill="none" stroke="${color}" stroke-width="15" stroke-dasharray="${fraction} ${100-fraction}" stroke-dashoffset="${-at}" transform="rotate(-90 70 70)"><title>${label}: ${rub(value)}</title></circle>`}).join('');
+ const point=a=>[70+52*Math.cos(a),70+52*Math.sin(a)].map(n=>n.toFixed(5)).join(' ');
+ const arcs=parts.map(([label,value,color])=>{
+  const fraction=total>0?Math.max(0,Math.min(1,value/total)):0;
+  const start=-Math.PI/2+offset*2*Math.PI;offset+=fraction;
+  if(!fraction)return '';
+  const end=start+fraction*2*Math.PI;
+  const shape=fraction>=.999999999?`<circle cx="70" cy="70" r="52" stroke="${color}" stroke-width="15" fill="none"/>`:`<path d="M${point(start)} A52 52 0 ${fraction>.5?1:0} 1 ${point(end)}" stroke="${color}" stroke-width="15" fill="none"/>`;
+  return `<g class="analytics-arc">${shape}<title>${label}: ${rub(value)}</title></g>`;
+ }).join('');
  return `<div class="analytics-structure"><svg viewBox="0 0 140 140" role="img" aria-label="Структура оплат по всем договорам"><circle cx="70" cy="70" r="52" stroke="#e5ebe0" stroke-width="15" fill="none"/>${arcs}<text x="70" y="69" text-anchor="middle" font-size="24" font-weight="750" fill="#101010">${total?Math.round(paid/total*100):0}%</text><text x="70" y="85" text-anchor="middle" font-size="10" fill="#101010">Оплачено</text></svg><div>${parts.map(([label,value,color])=>`<div class="analytics-legend"><span><i style="background:${color}"></i>${label}</span><b>${rub(value)}</b></div>`).join('')}<small>По всем договорам выбранных клиентов</small></div></div>`;
 }
 function teamIncome(source,period){
@@ -679,8 +687,17 @@ $('#form').onsubmit=async e=>{
   if(act==='deleteContract'||act==='deletePayment')data.confirm=data.confirm==='on';
   if(act==='access')data.active=data.active==='1';
   if(act==='editTask')data.done=data.done==='1';
-  if(act==='overview'){data.metrics=overviewDraft.metrics;data.panels=overviewDraft.panels;}
-  const result=await api(act,data);modal.close();
+  if(act==='overview'){data.metrics=overviewDraft.metrics;data.panels=overviewDraft.panels;data.period=overviewDraft.period;data.scope=overviewDraft.scope;}
+  let result;
+  try{result=await api(act,data)}
+  catch(error){
+   if(act!=='overview'||!error.temporary)throw error;
+   const actual=await api('state');
+   const wanted={period:data.period,scope:data.scope,metrics:data.metrics,panels:data.panels};
+   if(JSON.stringify(actual.overview)!==JSON.stringify(wanted))throw error;
+   result={client:null};S=actual;
+  }
+  modal.close();
   if(act==='password'){endSession();toast('Пароль изменён. Войдите снова.')}
   else{
    if(act==='overview'){homePeriod=homeScope=homeDate=''}

@@ -15,6 +15,7 @@ class RequestError extends Error {
 
 export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
  const read=body===undefined;
+ const idempotent=read||action==='overview';
  if(action==='login'||action==='logout')generation++;
  const requestGeneration=generation;
  const headers={'X-CRM-Request':'1',...(session&&action!=='login'?{'X-CRM-Session':session}:{}),...(!read?{'Content-Type':'application/json'}:{})};
@@ -22,7 +23,7 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
   try{
    const response=await fetcher(endpoint+action,{
     credentials:'omit',cache:'no-store',redirect:'error',headers,
-    signal:AbortSignal.timeout(10000),
+    signal:AbortSignal.timeout(action==='overview'?22000:10000),
     ...(read?{}:{method:'POST',body:JSON.stringify(body)})
    });
    if(requestGeneration===generation){
@@ -44,10 +45,10 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
   }catch(error){
    const failure=error instanceof RequestError?error:new RequestError('Не удалось связаться с CRM.',{temporary:true});
    if(!failure.temporary)throw failure;
-   if(!read&&action!=='login'&&action!=='logout'){
+   if(!idempotent&&action!=='login'&&action!=='logout'){
     throw new RequestError('CRM не подтвердила сохранение. Проверьте запись перед повторной отправкой.',{temporary:true});
    }
-   if(!read||attempt===retryDelays.length)throw failure;
+   if(!idempotent||attempt===retryDelays.length)throw failure;
    await wait(retryDelays[attempt]);
   }
  }

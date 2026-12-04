@@ -488,3 +488,9 @@ nav button.active{background:linear-gradient(115deg,#56805d,#315e49);box-shadow:
 .timeline-event{position:relative;padding:0 0 18px;display:flex;gap:10px;color:#101010}.timeline-event:last-child{padding-bottom:0}.timeline-dot{position:absolute;left:-25px;top:3px;width:12px;height:12px;border-radius:50%;background:#387b58;border:2px solid #fdfef9;box-shadow:0 0 0 3px #acd5bd}.timeline-event small{display:block;margin-top:5px;color:#101010}
 @media(prefers-reduced-motion:no-preference){.calendar-cell{transition:transform 220ms var(--motion-spring),box-shadow 220ms ease}.calendar-cell:hover{transform:translateY(-2px)}.calendar-cell:active{transform:scale(.96)}.motion-filters .calendar-detail{animation:svoya-row-in 300ms var(--motion-spring) both}.motion-page .timeline-event{animation:svoya-row-in 420ms var(--motion-spring) backwards;animation-delay:calc(var(--i)*45ms)}.quick-search[open]{animation:svoya-surface 320ms var(--motion-spring) both}}
 @media(max-width:500px){.calendar-grid{gap:3px}.calendar-cell{min-height:49px}.calendar-client{flex-wrap:wrap}.calendar-client>div{flex-basis:60%}}
+
+/* Explicit SVG paths avoid browser-specific normalized dash rendering. */
+.analytics-structure svg .analytics-arc{opacity:1;transform:none;scale:none}
+@media(prefers-reduced-motion:no-preference){
+ :is(.motion-page,.motion-metrics) .analytics-structure svg .analytics-arc{animation:svoya-fade 600ms ease both}
+}
