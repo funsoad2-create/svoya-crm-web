@@ -146,6 +146,19 @@ document.addEventListener('keydown',e=>{
  }
  if(e.key==='Enter'&&e.target===input){e.preventDefault();if(!panel.hidden&&items.length===1)chooseClient(picker,items[0].dataset.clientChoice)}
 });
+const expandedFilters=new Set();
+function refreshFilterChips(){
+ for(const panel of root.querySelectorAll('.unified-filters')){
+  const controls=[...panel.querySelectorAll('.filter-options select,.filter-options input:not([type=hidden])')];
+  const active=controls.filter(el=>el.type==='checkbox'?el.checked:el.value&&!(el.id==='reportDate'&&el.value===S.date));
+  panel.querySelector('.filter-count').textContent=active.length?' · '+active.length:'';
+  panel.querySelector('.filter-chips').innerHTML=active.map(el=>{const label=el.type==='checkbox'?'Исполнитель':el.closest('label')?.firstChild?.textContent?.trim()||'Фильтр',value=el.tagName==='SELECT'?el.selectedOptions[0]?.textContent:el.type==='checkbox'?'Только мои':el.value;return `<button class="filter-chip" data-act="removeFilter" data-filter-id="${esc(el.id)}" aria-label="Снять фильтр ${esc(label)}">${esc(label)}: ${esc(value)} <span aria-hidden="true">×</span></button>`}).join('');
+ }
+}
+function filterPanel(key,searchHtml,fields,sortHtml='',reset=''){
+ const open=expandedFilters.has(key);
+ return `<div class="unified-filters" data-filter-panel="${key}"><div class="filter-bar">${searchHtml||'<span class="filter-bar-label">Настройки выборки</span>'}<button class="ghost filter-toggle" data-act="toggleFilters" data-id="${key}" aria-expanded="${open}" aria-controls="filters-${key}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="#e7efe2"/><circle cx="16" cy="12" r="2" fill="#e7efe2"/><circle cx="10" cy="17" r="2" fill="#e7efe2"/></svg> Фильтры<span class="filter-count"></span><span class="filter-chevron" aria-hidden="true">⌄</span></button>${reset?`<button class="ghost filter-reset" data-act="${reset}" title="Сбросить фильтры" aria-label="Сбросить фильтры">↻</button>`:''}</div><div class="filter-options filters" id="filters-${key}" ${open?'':'hidden'}>${fields}<button class="filter-apply" data-act="toggleFilters" data-id="${key}">Готово</button></div><div class="filter-chips"></div>${sortHtml?`<div class="filter-sort"><span>Список клиентов</span>${sortHtml}</div>`:''}</div>`;
+}
 function selectFilter(id,caption,items,value){
  return `<label class="filter">${caption}<select id="${id}">${optionList(items,value)}</select></label>`;
 }
@@ -203,7 +216,7 @@ function planProgress({plan,received,clients}){
 function reports(){
  const data=periodValues(reportMode,reportDate||S.date,reportOwner),team=reportOwner?periodValues(reportMode,reportDate||S.date):data;
  const controls=`<div class="period-toolbar"><div class="segmented" aria-label="Период отчёта">${[['week','Неделя'],['month','Месяц']].map(([key,title])=>button(title,'reportMode',key,key===reportMode?'active':'ghost')).join('')}</div><div class="pager">${button('←','reportShift',-1)}<b>${esc(data.label)}</b>${button('→','reportShift',1)}${button('Сегодня','reportToday')}</div></div>`;
- return `<section class="period-panel">${controls}<div class="filters report-filters">${selectFilter('reportOwner','Ответственный',usersFilter(),reportOwner)}<label class="filter">Дата внутри периода<input id="reportDate" type="date" value="${esc(reportDate||S.date)}"></label></div>${statsCards([['Новые Клиенты',data.clients],['Сумма договоров за период',rub(data.agreed)],['Фактически поступило',rub(data.received)],['Текущий долг по договорам периода',rub(data.balance)]])}<p class="muted report-note">По взносам со сроком в этом периоде: ${rub(data.scheduled)}. Даты договора и оплаты учитываются отдельно.</p></section>`
+ return `<section class="period-panel">${controls}${filterPanel('reports','',`${selectFilter('reportOwner','Ответственный',usersFilter(),reportOwner)}<label class="filter">Дата внутри периода<input id="reportDate" type="date" value="${esc(reportDate||S.date)}"></label>`,'','clearReports')}${statsCards([['Новые Клиенты',data.clients],['Сумма договоров за период',rub(data.agreed)],['Фактически поступило',rub(data.received)],['Текущий долг по договорам периода',rub(data.balance)]])}<p class="muted report-note">По взносам со сроком в этом периоде: ${rub(data.scheduled)}. Даты договора и оплаты учитываются отдельно.</p></section>`
  +`<section><div class="line"><h2>План команды</h2>${can('admin','lead')?button(data.plan?'Изменить план':'Поставить план','plan','','primary'):''}</div>${reportOwner?'<p class="muted report-note">Общий план и выполнение по всей команде.</p>':''}${planProgress(team)}</section>`;
 }
 function overviewContent(){
@@ -441,12 +454,10 @@ function debtContent(){
  const openDues=S.dues.filter(d=>d.balance);
  const rows=openDues.filter(d=>d.balance>=floor&&(!debtOwner||String(d.owner)===debtOwner)&&(!debtMonth||d.due?.startsWith(debtMonth))&&(!debtClient||String(d.client)===debtClient)
   &&(debtKind==='late'?d.due&&d.due<S.date:debtKind==='soon'?d.due&&d.due>=S.date&&d.due<=near:debtKind==='undated'?!d.due:true));
- return `<section><div class="line"><h2>Непогашенные обязательства</h2>${button('Сбросить','clearDebt')}</div><div class="filters">
- ${selectFilter('debtOwner','Ответственный',usersFilter(),debtOwner)}
- ${clientSearchControl('debtClient','Поиск клиента',debtClient)}
+ return `<section><h2>Непогашенные обязательства</h2>${filterPanel('debt',clientSearchControl('debtClient','Поиск клиента',debtClient),` ${selectFilter('debtOwner','Ответственный',usersFilter(),debtOwner)}
  ${monthFilter('debtMonth','Месяц платежа по графику',openDues.map(d=>d.due),debtMonth)}
  ${selectFilter('debtKind','Состояние',[['','Все открытые'],['late','Просрочено'],['soon','Сегодня и ближайшие 3 дня'],['undated','Срок не назначен']],debtKind)}
- <label class="filter">Остаток от, ₽<input type="number" min="0" step="0.01" id="debtMin" value="${esc(debtMin)}"></label></div>
+ <label class="filter">Остаток от, ₽<input type="number" min="0" step="0.01" id="debtMin" value="${esc(debtMin)}"></label>`,'','clearDebt')}
  ${statsCards([['Взносы по фильтру',rows.length],['Остаток по фильтру',rub(sum(rows,'balance'))],['Просрочено по фильтру',rub(sum(rows.filter(d=>d.due&&d.due<S.date),'balance'))],['Без срока по фильтру',rub(sum(rows.filter(d=>!d.due),'balance'))]])}${schedule(rows)}</section>`;
 }
 function paymentContent(){
@@ -455,10 +466,7 @@ function paymentContent(){
   &&(!paymentClient||String(row.client)===paymentClient)&&(!paymentMonth||date?.startsWith(paymentMonth));
  const scheduled=S.dues.filter(d=>match(d,d.due)),received=S.payments.filter(p=>match(p,p.paid));
  const dates=[...S.dues.map(d=>d.due),...S.payments.map(p=>p.paid)];
- const filters=`<section><div class="line"><h2>Фильтры платежей</h2>${button('Сбросить','clearPayments')}</div><div class="filters">
- ${clientSearchControl('paymentClient','Поиск клиента',paymentClient)}
- ${selectFilter('paymentOwner','Ответственный',usersFilter(),paymentOwner)}
- ${monthFilter('paymentMonth','Месяц',dates,paymentMonth)}</div>
+ const filters=`<section>${filterPanel('finance',clientSearchControl('paymentClient','Поиск клиента',paymentClient),`${selectFilter('paymentOwner','Ответственный',usersFilter(),paymentOwner)}${monthFilter('paymentMonth','Месяц',dates,paymentMonth)}`,'','clearPayments')}
  ${statsCards([['По графику',rub(sum(scheduled,'cents'))],['Фактически поступило',rub(sum(received,'cents'))],['Остаток по графику',rub(sum(scheduled,'balance'))]])}</section>`;
  return filters+sect('График платежей',schedule(scheduled))+sect('Фактические поступления',receipts(received));
 }
@@ -486,7 +494,7 @@ if(k==='clients')return clientContent();
 if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+sect('Задачи',button('Добавить задачу','task',id)+taskTable(S.tasks.filter(t=>t.client===id)))+sect('История Клиента',clientTimeline(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
 if(k==='debt')return debtContent();
-if(k==='tasks')return `<label><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`+sect('Напоминания по платежам',reminders(Infinity))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
+if(k==='tasks')return '<section>'+filterPanel('tasks','',`<label class="filter task-mine"><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`,'','clearTasks')+'</section>'+sect('Напоминания по платежам',reminders(Infinity,onlyMine))+sect('Поручения',taskTable(S.tasks.filter(t=>!onlyMine||t.owner===S.me.id)));
 if(k==='team')return sect('Команда',table(['Сотрудник','Роль','Доступ','Открытые задачи',''],S.users.map(u=>[esc(u.name),esc(S.roles[u.role]),u.active?'Активен':'Отключён',S.tasks.filter(t=>t.owner===u.id&&!t.done).length,can('admin')?`<div class="actions">${button('Изменить данные','editUser',u.id)}${u.id!==S.me.id?button('Изменить доступ','access',u.id):''}</div>`:''])));
 if(k==='reports')return reports()+sect('График и факт за шесть месяцев',chart(financeScope(S,reportOwner)))+sect('Нагрузка и задолженность по ответственным',table(['Ответственный','Клиенты','Задачи выполнены','Остаток','Просрочено'],S.users.filter(u=>!reportOwner||String(u.id)===reportOwner).map(u=>{const dues=S.dues.filter(d=>d.owner===u.id);return [esc(u.name),S.clients.filter(c=>c.owner===u.id).length,S.tasks.filter(t=>t.owner===u.id&&t.done).length,rub(sum(dues,'balance')),rub(sum(dues.filter(d=>d.due&&d.due<S.date),'balance'))]})));
 return can('admin','lead')?sect('События',journal(S.journal)):none('Доступ ограничен');
@@ -501,15 +509,13 @@ function clientContent(){
  const cards=Array.from({length:6},(_,i)=>shiftMonth(anchor,i-5).slice(0,7)).map(month=>
   `<button class="month-tile ${selected===month?'chosen':''}" aria-pressed="${selected===month}" data-act="clientPeriod" data-id="${month}"><span>${esc(monthName(month))}</span><b>${months.get(month)||0}</b></button>`).join('');
  return `<section class="period-panel"><div class="period-toolbar"><div class="segmented">${button('Текущий месяц','currentMonth','','ghost')}${button('Все месяцы','clientPeriod','','ghost')}</div><div class="pager month-pager">${button('‹ Месяц','clientShift',-1)}${monthFilter('clientMonth','Месяц добавления',[current,...months.keys()],selected)}${button('Месяц ›','clientShift',1)}</div></div><div class="months">${cards}</div></section>
- <section><div class="list-tools"><label class="filter">Поиск<input id="search" placeholder="Имя, контакт или ссылка" value="${esc(search)}"></label>${button('Сбросить фильтры','clearClients')}</div><div class="filters">
- ${selectFilter('status','Статус',[['','Все статусы'],...['Активный','Потенциальный','Архив'].map(x=>[x,x])],status)}
+ <section>${filterPanel('clients',`<label class="filter filter-search"><span class="sr-only">Поиск</span><input id="search" placeholder="Имя, телефон или ссылка" value="${esc(search)}"></label>`,` ${selectFilter('status','Статус',[['','Все статусы'],...['Активный','Потенциальный','Архив'].map(x=>[x,x])],status)}
  ${selectFilter('clientOwner','Ответственный',usersFilter(),clientOwner)}
  ${selectFilter('clientLabel','Ярлык',[['','Все ярлыки'],...Object.entries(S.clientLabels),['none','Без ярлыка']],clientLabel)}
  ${selectFilter('clientDebt','Платежи',[['','Любые'],['due','Есть остаток'],['late','Есть просрочка'],['soon','Сегодня и ближайшие 3 дня'],['undated','Долг без срока'],['clear','Без задолженности']],clientDebt)}
  ${selectFilter('clientContract','Договоры',[['','Любые'],['yes','Есть договор'],['no','Без договора']],clientContract)}
  ${selectFilter('clientLinks','Ссылки',[['','Все Клиенты'],['yes','Есть ссылки'],['no','Без ссылок']],clientLinks)}
- ${selectFilter('clientSort','Сортировка',[['','По дате или имени'],['latest','Сначала новые'],['name','По имени'],['balance','Сначала с большим долгом']],clientSort)}
- </div><div id="clientRows">${clientRows()}</div></section>`;
+`,` ${selectFilter('clientSort','Сортировка',[['','По дате или имени'],['latest','Сначала новые'],['name','По имени'],['balance','Сначала с большим долгом']],clientSort)}`,'clearClients')}<div id="clientRows">${clientRows()}</div></section>`;
 }
 function clientRows(){
  const q=normalizeClientSearch(search),month=clientMonth??S.date.slice(0,7);
@@ -537,7 +543,7 @@ function clientRows(){
 function renderClientRows(animate=false){
  const results=$('#clientRows');
  results.innerHTML=clientRows();
- if(animate)animateResults(results);
+ refreshFilterChips();if(animate)animateResults(results);
 }
 function animateResults(element){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -556,7 +562,7 @@ if(['client','finance'].includes(k)&&can('admin','finance','lead')&&S.clients.le
 if(k==='tasks'&&S.clients.length)actions.push(button('+ Задача','task','',''));
 if(k==='tasks'&&can('admin','lead'))actions.push(button('Сроки напоминаний','settings'));
 if(k==='team'&&can('admin'))actions.push(button('+ Сотрудник','user','',''));
-root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;if(k==='home'&&motion){animateMetricNumbers(previous);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('.overview-switch').forEach((el,i)=>{const end=el.style.getPropertyValue('--selected'),start=oldSwitches[i];if(start==null||start===end)return;const slider=el.querySelector('.overview-slider');slider.animate([{transform:'translateX(calc('+start+' * 100%))'},{transform:'translateX(calc('+end+' * 100%))'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})})}}
+root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;refreshFilterChips();if(k==='home'&&motion){animateMetricNumbers(previous);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('.overview-switch').forEach((el,i)=>{const end=el.style.getPropertyValue('--selected'),start=oldSwitches[i];if(start==null||start===end)return;const slider=el.querySelector('.overview-slider');slider.animate([{transform:'translateX(calc('+start+' * 100%))'},{transform:'translateX(calc('+end+' * 100%))'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})})}}
 const field=(label,key,type='text',value='',extra='',required=true)=>`<label>${label}<input ${required?'required':''} type="${type}" name="${key}" value="${esc(value)}" ${extra}></label>`;
 const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select name="${key}" ${required?'required':''}>${optionList(pairs,selected)}</select></label>`;
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);
@@ -754,6 +760,19 @@ root.onclick=async e=>{
    case 'currentMonth':clientMonth=null;search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';location.hash='clients';draw();return;
    case 'clientPeriod':clientMonth=b.dataset.id;draw('filters');return;
    case 'clientShift':clientMonth=shiftMonth(clientMonth||S.date,id).slice(0,7);draw('filters');return;
+   case 'toggleFilters':{
+    const key=b.dataset.id,panel=b.closest('.unified-filters'),options=panel.querySelector('.filter-options'),open=!expandedFilters.has(key);
+    if(open)expandedFilters.add(key);else expandedFilters.delete(key);
+    options.hidden=!open;panel.querySelector('.filter-toggle').setAttribute('aria-expanded',String(open));
+    if(open)animateResults(options);return;
+   }
+   case 'removeFilter':{
+    const el=document.getElementById(b.dataset.filterId);if(!el)return;
+    if(el.type==='checkbox')el.checked=false;else el.value='';
+    el.dispatchEvent(new Event('change',{bubbles:true}));return;
+   }
+   case 'clearTasks':onlyMine=false;draw('filters');return;
+   case 'clearReports':reportOwner=reportDate='';draw('metrics');return;
    case 'clearClients':search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';draw('filters');return;
    case 'debtMenu':showDebtMenu(id);return;
    case 'clearDebt':debtOwner=debtMonth=debtClient=debtKind=debtMin='';draw('filters');return;
