@@ -187,10 +187,11 @@ export function cashForecast(data,horizon=30,includeExpected=true){
 
 export function resolveAssistantQuestion(text,previous='summary'){
  const q=String(text||'').toLowerCase().replace(/ё/g,'е').trim();
- const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
  let topic=null;
  if(!q)topic=previous;
  else if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))topic='cash';
+ else if(/план(?!инг)|выполнен.*процент|процент.*выполн|недовыполн|перевыполн/.test(q)&&!/план.*работ|задач|завтра|кассов|отста|кто|сотрудник|кпи|kpi/.test(q))topic='plan';
  else if(/сколько.*(собра|получ|заработ|поступ|оплат|принес)|собрали|сбор денег|выручк|поступлен|получен.*оплат|сколько.*денег.*приш|сколько.*пришло|сколько.*платеж/.test(q))topic='receipts';
  else if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат/.test(q))topic='debt';
  else if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))topic='sales';
@@ -200,6 +201,14 @@ export function resolveAssistantQuestion(text,previous='summary'){
  else if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))topic='team';
  else if(/цел|развит/.test(q))topic='goals';
  else if(/обзор|сводк|ситуац|отчет|как дел|анализ/.test(q))topic='summary';
- else if(/^(а |и |ну |тогда )*(за |на )?(сегодня|вчера|.*недел[юеи]|.*месяц|все время)[?!. ]*$/.test(q))topic=previous;
- return {topic,period};
+ else if(/^(а |и |ну |тогда )*(за |на |в )?(сегодня|вчера|.*недел[юеи]|(?:прошл|предыдущ|этом|текущ).*месяц[еа]?|месяц|все время)[?!. ]*$/.test(q))topic=previous;
+ const months=['январ','феврал','март','апрел','ма[йея]','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ const idx=months.findIndex(m=>new RegExp('(?:^|[^а-я])'+m).test(q)),year=q.match(/(?:^|[^0-9])(20[0-9]{2})(?:[^0-9]|$)/)?.[1];
+ return idx>=0?{topic:topic||previous,period:'month',calendarMonth:idx+1,...(year?{year:Number(year)}:{})}:{topic,period};
+}
+export function assistantSelectedMonth(query,selected,today){
+ const now=today.slice(0,7);
+ if(query.calendarMonth){const mm=String(query.calendarMonth).padStart(2,'0');let year=query.year||Number(now.slice(0,4));if(!query.year&&mm>now.slice(5))year--;return year+'-'+mm;}
+ if(query.period==='lastMonth'){const d=new Date(now+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,7)}
+ return selected;
 }
