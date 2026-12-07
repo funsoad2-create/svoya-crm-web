@@ -650,3 +650,6 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .task-actions .task-edit{width:34px;padding:0}
 .task-panel .table-frame td{height:64px;vertical-align:middle;color:#101010}
 @media(prefers-reduced-motion:no-preference){.task-status{transition:background .25s,transform .25s}.task-actions button{transition:transform .2s,background .2s}.task-actions button:active{transform:scale(.94)}.motion-page .task-status{animation:svoya-row-in .3s var(--motion-spring) both}}
+
+/* Employee overview selector */
+.compact-overview-toolbar #homeEmployee{width:100%;min-width:0;height:40px;min-height:40px;margin:0;background-color:#e7efe2;border:1px solid #d5e3d3;border-radius:10px;font-size:13px;font-weight:650;color:#101010}

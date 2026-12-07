@@ -221,7 +221,8 @@ function reports(){
 }
 function overviewContent(){
  const config=S.overview||defaultOverview,period=homePeriod||config.period,scope=homeScope||config.scope;
- const scoped=financeScope(S,scope==='mine'?S.me.id:'');
+ const owner=scope==='mine'?S.me.id:scope.startsWith('employee:')?Number(scope.slice(9)):'';
+ const scoped=financeScope(S,owner);
  const selected=period==='all'?null:range(period,homeDate||S.date);
  const values=overviewNumbers(scoped,selected);
  const countKeys=['newClients','activeClients','contractCount','paymentCount'];
@@ -232,19 +233,19 @@ function overviewContent(){
  });
  const panels={
   plan:()=>sect(period==='week'?'План команды на неделю':'План команды на месяц',
-    planProgress(periodValues(period==='week'?'week':'month',period==='all'?S.date:homeDate||S.date))+button('Открыть отчёты','nav','reports','link')),
+    (owner?'<p class="report-note">Общий план и выполнение всей команды</p>':'')+planProgress(periodValues(period==='week'?'week':'month',period==='all'?S.date:homeDate||S.date))+button('Открыть отчёты','nav','reports','link')),
   chart:()=>sect('Динамика платежей',chart(scoped)),
   trend:()=>sect('График поступлений',incomeTrend(scoped,selected)),
   structure:()=>sect('Структура оплат',paymentStructure(scoped)),
   team:()=>sect('Поступления по сотрудникам',teamIncome(scoped,selected)),
   calendar:()=>sect('Финансовый календарь',financeCalendar(scoped)),
   forecast:()=>sect('Прогноз поступлений',forecastPanel(scoped)),
-  alerts:()=>sect('Требуют внимания',reminders(6,scope==='mine')),
-  tasks:()=>taskSection('Мои открытые задачи',S.tasks.filter(t=>!t.done&&t.owner===S.me.id))
+  alerts:()=>sect('Требуют внимания',visibleNotices().filter(a=>!owner||a.owner===owner).slice(0,6).map(reminderRow).join('')||none('Напоминаний по платежам нет')),
+  tasks:()=>taskSection(owner&&owner!==S.me.id?'Открытые задачи · '+uname(owner):'Мои открытые задачи',S.tasks.filter(t=>!t.done&&t.owner===(owner||S.me.id)))
  };
  const toggles=(items,selected,action)=>`<div class="overview-switch" role="group" aria-label="${action==='homePeriod'?'Период':'Показатели'}" style="--segments:${Object.keys(items).length};--selected:${Object.keys(items).indexOf(selected)}"><span class="overview-slider" aria-hidden="true"></span>${Object.entries(items).map(([value,label])=>`<button class="${value===selected?'active':'ghost'}" aria-pressed="${value===selected}" data-act="${action}" data-id="${value}">${esc(label)}</button>`).join('')}</div>`;
  const pager=selected?`<div class="overview-date"><button class="ghost date-arrow" data-act="homeShift" data-id="-1" aria-label="Предыдущий период">‹</button><b>${esc(selected.label)}</b><button class="ghost date-arrow" data-act="homeShift" data-id="1" aria-label="Следующий период">›</button>${button('Сегодня','homeToday','','ghost')}</div>`:'';
- return `<section class="period-panel overview-toolbar compact-overview-toolbar"><div class="overview-control"><small>Период</small>${toggles(overviewPeriods,period,'homePeriod')}</div><div class="overview-control"><small>Показатели</small>${toggles(overviewScopes,scope,'homeScope')}</div>${pager}</section>`
+ return `<section class="period-panel overview-toolbar compact-overview-toolbar"><div class="overview-control"><small>Период</small>${toggles(overviewPeriods,period,'homePeriod')}</div><div class="overview-control"><small>Показатели</small><select id="homeEmployee" aria-label="Выбрать сотрудника">${optionList([['all','Вся команда'],['mine','Мои клиенты'],...S.users.filter(u=>u.id!==S.me.id&&(u.active||S.clients.some(c=>c.owner===u.id))).map(u=>['employee:'+u.id,u.name])],scope)}</select></div>${pager}</section>`
 
  + (cards.length?statsCards(cards).replace('class="stats"','class="stats balanced-overview" data-count="'+cards.length+'"'):'') + config.panels.filter(item=>item.shown).map(item=>panels[item.key]()).join('');
 }
@@ -848,6 +849,7 @@ root.onchange=e=>{
   case 'paymentOwner':paymentOwner=value;draw('filters');return;
   case 'paymentClient':paymentClient=value;draw('filters');return;
   case 'paymentMonth':paymentMonth=value;updateMonthFilter(id);return;
+  case 'homeEmployee':homeScope=value;draw('metrics');return;
   case 'reportOwner':reportOwner=value;draw('metrics');return;
   case 'reportDate':reportDate=/^\d{4}-\d{2}-\d{2}$/.test(value)?value:'';draw('metrics');return;
   default:return;
