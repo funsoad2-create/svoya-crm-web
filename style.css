@@ -687,3 +687,16 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .schedule-auto-fields select{width:100%}
 @media(max-width:980px){.planner-layout{grid-template-columns:1fr}}
 @media(max-width:500px){.planner-grid{gap:3px}.planner-grid .planner-cell{min-height:68px;padding:3px}.planner-mark{font-size:9px;padding:2px}.planner-filters{width:100%}.planner-filters .filter{flex:1;min-width:0}.schedule-auto-fields{grid-template-columns:1fr}}
+
+/* Private management workspace */
+.mg-toolbar{display:grid;gap:12px}.mg-toolbar h2{margin:0;color:#101010}.mg-toolbar small{color:#4b6154}
+.mg-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:5px;background:#edf3e7;border-radius:12px}
+.mg-tabs button{min-width:0;white-space:normal;line-height:1.2;color:#101010;font-size:13px}
+.mg-tabs button.active{background:#c5db98;color:#101010;box-shadow:0 2px 6px #183d3215}
+.mg-goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+.mg-goal{display:grid;gap:9px;border:1px solid #d5e3d3;background:#f8faf5;padding:14px;border-radius:12px;color:#101010;margin:8px 0}
+.mg-goal small{color:#405c4c}.mg-goal progress{width:100%;height:9px;accent-color:#387b58}
+.mg-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:13px;color:#101010}
+.service-completed{background:#c5db98!important;color:#101010!important}.completed-note{font-size:12px;color:#387b58}
+@media(max-width:850px){.mg-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.mg-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.mg-toolbar>.line{align-items:flex-start;flex-direction:column}}
