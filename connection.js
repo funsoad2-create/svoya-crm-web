@@ -26,6 +26,7 @@ class RequestError extends Error {
 export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
  const read=body===undefined;
  const idempotent=read||action==='overview';
+ const assistant=action==='management'&&body?.op==='assistant',ai=assistant&&body.ai===true;
  if(action==='login'||action==='logout')generation++;
  const requestGeneration=generation;
  const headers={'X-CRM-Request':'1',...(session&&action!=='login'?{'X-CRM-Session':session}:{}),...(!read?{'Content-Type':'application/json'}:{})};
@@ -33,7 +34,7 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
   try{
    const response=await fetcher(endpoint+action,{
     credentials:'omit',cache:'no-store',redirect:'error',headers,
-    signal:AbortSignal.timeout(action==='overview'||(action==='management'&&body?.op==='assistant')?22000:10000),
+    signal:AbortSignal.timeout(ai?55000:action==='overview'||assistant?22000:10000),
     ...(read?{}:{method:'POST',body:JSON.stringify(body)})
    });
    if(requestGeneration===generation){
@@ -47,7 +48,10 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
     try{data=await response.json()}catch(error){if(!response.ok&&!temporary)throw new RequestError('CRM вернула неполный ответ');throw error}
    }
    if(!response.ok){
-    if(temporary)throw new RequestError('CRM временно недоступна.',{temporary:true});
+    if(temporary){
+     if(assistant)throw new RequestError(response.status===504?'Превышено время ожидания ответа ИИ-сервера.':'Сервер анализа временно недоступен (HTTP '+response.status+').',{status:response.status,temporary:true});
+     throw new RequestError('CRM временно недоступна.',{temporary:true});
+    }
     throw new RequestError(data?.error||'CRM отклонила запрос.',{status:data?.error?response.status:0});
    }
    if(!data||typeof data!=='object')throw new RequestError('CRM вернула неполный ответ.',{temporary:true});
@@ -55,6 +59,10 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
   }catch(error){
    const failure=error instanceof RequestError?error:new RequestError('Не удалось связаться с CRM.',{temporary:true});
    if(!failure.temporary)throw failure;
+   if(assistant){
+    if(error?.name==='TimeoutError'||error?.name==='AbortError')throw new RequestError('Превышено время ожидания ответа сервера.',{status:504,temporary:true});
+    throw failure;
+   }
    if(!idempotent&&action!=='login'&&action!=='logout'){
     throw new RequestError('CRM не подтвердила сохранение. Проверьте запись перед повторной отправкой.',{temporary:true});
    }
