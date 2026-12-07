@@ -1,8 +1,8 @@
-import {request} from './connection.js?v=session14';
+import {request} from './connection.js?v=assistant18';
 import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast} from './finance.js?v=analytics17';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
-let managementTab='summary',managementMonth='',cashScenario='expected';
+let managementTab='summary',managementMonth='',cashScenario='expected',agentHistory=[],agentBusy=false,agentTopic='summary';
 let S,info,search='',status='',onlyMine=false,clientMonth=null,clientOwner='',clientLabel='',clientDebt='',debtOwner='',debtMonth='',debtClient='',reportMode='month',reportDate='',activeContract=0,busy=false,loading=false;
 let homePeriod='',homeScope='',homeDate='',reportOwner='',clientContract='',clientLinks='',clientSort='',debtKind='',debtMin='',paymentOwner='',paymentMonth='',paymentClient='',noticesOpen=false,overviewDraft;
 let chartMonth='',calendarMonth='',calendarDay='',dragWidget=null,plannerMonth='',plannerDay='',plannerOwner='',plannerKind='all';
@@ -21,7 +21,7 @@ const sect=(title,body)=>`<section><h2>${esc(title)}</h2>${body}</section>`;
 const tabs={home:'Обзор',clients:'Клиенты',finance:'Платежи',debt:'Дебиторка',tasks:'Задачи',planner:'Календарь',team:'Сотрудники',reports:'Отчёты',management:'Управление',audit:'Журнал действий'};
 function route(){const [key,id]=location.hash.slice(1).split('/');return {key:key==='client'||Object.hasOwn(tabs,key)?key:'home',id:Number(id)}}
 let refreshVersion=0,sessionVersion=0,pollTimer,offline=false;
-const isEditing=()=>busy||modal.open||!!document.querySelector('.quick-search[open]')||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.dataset.act==='chartMonth'||!!document.activeElement?.closest('[data-client-picker]');
+const isEditing=()=>busy||agentBusy||modal.open||!!document.querySelector('.quick-search[open]')||['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||document.activeElement?.dataset.act==='chartMonth'||!!document.activeElement?.closest('[data-client-picker]');
 const connectionMessage='Нет связи с CRM. Показаны последние данные.';
 function connectionState(interrupted){
  offline=interrupted;
@@ -29,7 +29,7 @@ function connectionState(interrupted){
  if(indicator)indicator.textContent=offline?connectionMessage:'';
 }
 function endSession(){
- managementTab='summary';managementMonth='';cashScenario='expected';
+ managementTab='summary';managementMonth='';cashScenario='expected';agentHistory=[];agentBusy=false;agentTopic='summary';
  sessionVersion++;refreshVersion++;
  homePeriod=homeScope=homeDate=chartMonth=calendarMonth=calendarDay=plannerMonth=plannerDay=plannerOwner='';plannerKind='all';noticesOpen=false;
  clearTimeout(pollTimer);connectionState(false);S=null;
@@ -527,7 +527,7 @@ function journalText(body){
 }
 function clientTimeline(rows){return rows.length?`<div class="client-timeline">${rows.map((a,i)=>`<div class="timeline-event" style="--i:${Math.min(i,8)}"><span class="timeline-dot"></span><div><b>${esc(journalText(a.body))}</b><small>${esc(uname(a.actor))} · ${new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})}</small></div></div>`).join('')}</div>`:none('История пока пуста')}
 function journal(rows){return table(['Дата и время (МСК)','Сотрудник','Действие'],rows.map(a=>[new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}),esc(uname(a.actor)),esc(journalText(a.body))]))}
-const managementTabs={summary:'Сводка',personnel:'Сотрудники',payroll:'ФОТ',goals:'Развитие направления',expenses:'Расходы',control:'Центр внимания',kpi:'KPI',funnel:'Воронка',economics:'Экономика',cash:'Кассовый прогноз'};
+const managementTabs={summary:'Сводка',personnel:'Сотрудники',payroll:'ФОТ',goals:'Развитие направления',expenses:'Расходы',control:'Центр внимания',kpi:'KPI',funnel:'Воронка',economics:'Экономика',cash:'Кассовый прогноз',assistant:'Своя AI'};
 const managementGoalKinds={manual:'Ручной показатель',receipts:'Поступления, ₽',contracts:'Новые договоры',clients:'Новые клиенты',services:'Выполненные услуги'};
 function managementPeriod(){const m=managementMonth||S.date.slice(0,7);return {month:m,start:m+'-01',end:shiftMonth(m+'-01',1)}}
 function payrollPaid(uid,month){return sum((S.management?.payments||[]).filter(p=>p.uid===uid&&p.month===month),'cents')}
@@ -550,6 +550,42 @@ function mgAnalyticsContent(start,end,month){
  }
  return sect('Центр внимания',statsCards([['Взносы требуют проверки',A.pending.length,'rose'],['Клиенты без комментария 7 дней',A.stale.length,'sand'],['Просроченные поручения',A.lateTasks.length,'rose'],['Отставание от темпа KPI',A.behind.length,'sand'],['Просроченные цели месяца',A.goals.length,'rose']])+'<p class="report-note">Долги и поручения — на сегодня. Отставание от KPI сравнивается с равномерным календарным темпом месяца. Клиенты без комментария не менее 7 дней и без будущей задачи — сигнал проверить карточку, а не оценка качества работы.</p>')+sect('Клиенты без комментария и будущей задачи',table(['Клиент','Ответственный','Дата создания'],A.stale.map(c=>[link(c.id),esc(uname(c.owner)),dt(c.created_on)])))+sect('Просроченные задачи',taskTable(A.lateTasks))+sect('Отставание от плана поступлений',table(['Сотрудник','Факт','План месяца'],A.behind.map(e=>[esc(e.name),rub(e.receipts),rub(e.kpi.receipts)])))+sect('Просроченные цели',table(['Цель','Ответственный','Срок'],A.goals.map(g=>[esc(g.title),esc(uname(g.owner)),dt(g.due)])));
 }
+const agentTopics={summary:'Обзор ситуации',debt:'Дебиторка',team:'Эффективность команды',sales:'Воронка продаж',cash:'Кассовый прогноз',hr:'Кадровые сроки',planning:'План работы',goals:'Цели месяца',economics:'Экономика'};
+function assistantContent(month){
+ return `<section class="agent-panel"><div class="agent-heading"><div class="agent-avatar" aria-hidden="true">AI</div><div><h2>Своя AI · тестовая версия</h2><p>Помощник руководителя · только чтение данных</p></div></div><p class="report-note">Цифры рассчитываются CRM. Языковая модель по желанию получает только агрегированные счётчики и проценты. ФИО, суммы, документы, комментарии и текст вопроса ей не передаются. До 5 запросов модели в сутки на всю CRM.</p><div class="agent-topics">${Object.entries(agentTopics).map(([k,label])=>`<button class="${agentTopic===k?'active':'ghost'}" data-act="agentTopic" data-id="${k}" ${agentBusy?'disabled':''}>${esc(label)}</button>`).join('')}</div><div class="agent-chat" role="log" aria-live="polite">${agentHistory.length?agentHistory.map(h=>`<div class="agent-user">${esc(h.question)}<small>${esc(h.month)}</small></div><div class="agent-answer"><small>${esc(h.mode==='model'?'Расчёты CRM + экспериментальный ИИ-совет':h.mode==='fallback'?'Расчёты CRM · резервный режим':'Расчёты CRM')}</small><div class="agent-text">${esc(h.text)}</div>${h.notice?'<p class="report-note">'+esc(h.notice)+'</p>':''}${h.advice?'<div class="agent-advice"><b>Рекомендации языковой модели · проверьте перед применением</b><div class="agent-text">'+esc(h.advice)+'</div></div>':''}</div>`).join(''):'<div class="agent-answer">Выберите тему или напишите вопрос о дебиторке, KPI, продажах, ФОТ, целях, кадровых сроках или кассовом прогнозе. Для произвольных вопросов вне этих тем пока нет поддержки.</div>'}${agentBusy?'<div class="agent-answer" role="status">Формируется анализ…</div>':''}</div><div class="agent-compose"><label>Вопрос или тема<input id="agentQuestion" maxlength="300" placeholder="Например: кто отстаёт от плана?" ${agentBusy?'disabled':''}></label><div class="actions"><button class="primary" data-act="agentAsk" ${agentBusy?'disabled':''}>Анализ CRM</button><button class="ghost" data-act="agentModel" ${agentBusy?'disabled':''}>Анализ + ИИ-совет</button><button class="ghost" data-act="agentClear" ${agentBusy?'disabled':''}>Очистить чат</button></div><small>Период: ${esc(month)}. История только до обновления страницы. Агент не изменяет записи.</small></div></section>`;
+}
+function resolveAgentTopic(text){
+ const q=text.toLowerCase().trim();
+ if(!q)return agentTopic;
+ if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат/.test(q))return 'debt';
+ if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))return 'cash';
+ if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))return 'sales';
+ if(/гпх|кадр|продл|испытательн|договор.*сотрудник/.test(q))return 'hr';
+ if(/экономик|рентабель|прибыл|фот|зарплат|расход|теря.*деньг/.test(q))return 'economics';
+ if(/планинг|план.*работ|задач|завтра|на неделю/.test(q))return 'planning';
+ if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))return 'team';
+ if(/цел|развит/.test(q))return 'goals';
+ if(/обзор|сводк|ситуац|поступлен|отч[её]т|как дел|анализ/.test(q))return 'summary';
+ return null;
+}
+async function askAssistant(ai){
+ if(agentBusy||!can('admin','lead'))return;
+ const question=$('#agentQuestion')?.value.trim()||'',topic=resolveAgentTopic(question),{month}=managementPeriod(),version=sessionVersion;
+ if(!topic){agentHistory.push({question,month,mode:'rules',text:'Этот вопрос пока не поддерживается. Выберите одну из девяти тем анализа.'});draw('filters');return}
+ agentTopic=topic;agentBusy=true;draw('filters');
+ const label=question||agentTopics[topic];
+ try{
+  // Fetch deterministic answer first. The optional model never blocks access to these figures.
+  const result=await api('management',{op:'assistant',topic,month,ai:false});
+  if(version!==sessionVersion||!S)return;
+  const entry={...result,question:label};agentHistory.push(entry);if(agentHistory.length>12)agentHistory.shift();draw('filters');
+  if(ai){
+   try{const improved=await api('management',{op:'assistant',topic,month,ai:true});if(version===sessionVersion&&S)Object.assign(entry,improved,{question:label})}
+   catch(e){if(version===sessionVersion&&S)Object.assign(entry,{mode:'fallback',notice:'Модель не ответила. Расчёты CRM сохранены.'})}
+  }
+ }catch(e){if(version===sessionVersion&&S)agentHistory.push({question:label,month,mode:'fallback',text:e.message})}
+ finally{if(version===sessionVersion&&S){agentBusy=false;draw('filters');const chat=$('.agent-chat');if(chat)chat.scrollTop=chat.scrollHeight}}
+}
 function managementContent(){
  if(!can('admin','lead')||!S.management)return none('Доступ ограничен');
  const {month,start,end}=managementPeriod(),M=S.management,personnel=new Map(M.personnel.map(p=>[p.uid,p])),payroll=M.payroll.filter(p=>p.month===month),goals=M.goals.filter(g=>g.month===month),expenses=M.expenses.filter(p=>p.paid>=start&&p.paid<end);
@@ -559,6 +595,7 @@ function managementContent(){
  const head=`<section class="mg-toolbar"><div class="line"><div><h2>Рабочее пространство руководителя</h2><small>Конфиденциально · доступ только руководителю и администратору</small></div><div class="calendar-tools">${button('‹','mgShift',-1)}<b>${esc(monthName(month))}</b>${button('›','mgShift',1)}${button('Сегодня','mgToday')}</div></div><div class="mg-tabs">${Object.entries(managementTabs).map(([k,label])=>button(label,'mgTab',k,managementTab===k?'active':'ghost')).join('')}</div></section>`;
  const goalCards=goals.map(g=>`<div class="mg-goal"><div class="line"><b>${esc(g.title)}</b><span class="pill ${g.actual>=g.target?'service-completed':''}">${g.closed?'Итог зафиксирован':g.actual>=g.target?'Цель достигнута':g.due<S.date?'Просрочена':'В работе'}</span></div><small>${esc(managementGoalKinds[g.kind])} · ${esc(uname(g.owner))} · до ${dt(g.due)}</small><div class="line"><strong>${esc(fmt(g,g.actual))} / ${esc(fmt(g,g.target))}</strong><b>${pct(g)}%</b></div><progress max="100" value="${Math.min(100,pct(g))}"></progress>${g.milestones?'<p class="mg-note">Этапы: '+esc(g.milestones)+'</p>':''}${g.note?'<p class="mg-note">'+esc(g.note)+'</p>':''}<div class="actions">${!g.closed?button('Изменить','mgGoal',g.id)+button('Зафиксировать итог','mgGoalClose',g.id):''}</div></div>`).join('');
  const reminders=alerts.length?table(['Сотрудник','Событие','Дата','Статус'],alerts.map(a=>[esc(uname(a.uid)),esc(a.label),dt(a.date),a.date<S.date?'Просрочено':'В ближайшие 30 дней'])):none('Нет кадровых сроков на ближайшие 30 дней');
+ if(managementTab==='assistant')return head+assistantContent(month);
  if(['kpi','funnel','economics','cash'].includes(managementTab))return head+mgAnalyticsContent(start,end,month);
  if(managementTab==='summary')return head+sect('Показатели месяца',statsCards([['Сотрудники в кадровом учёте',M.personnel.filter(p=>p.employment==='Работает').length,'lime'],['Начислено к выплате',rub(payrollTotal),'mint'],['Осталось выплатить',rub(payrollTotal-paid),'sand'],['Достигнуто целей',reached+' / '+goals.length,'rose'],['Выполнено услуг',S.clients.filter(c=>c.completed_on>=start&&c.completed_on<end).length,'lime'],['Расчётный результат',rub(receipts-gross-expenseTotal),'mint']])+ '<p class="report-note">Расчётный результат = поступления − начисленный ФОТ до удержаний − внесённые расходы. Не бухгалтерская прибыль; не учитывает незаведённые расходы и взносы.</p>')+sect('Кадровые сроки',reminders)+sect('Цели месяца',goalCards||none('Цели пока не добавлены'));
  if(managementTab==='personnel')return head+sect('Кадровый учёт',table(['Сотрудник','Должность','Начало работы','Стаж','Оформление','Период договора','Статус','Условия','Действие'],S.users.map(u=>{const p=personnel.get(u.id),months=p?.started?Math.max(0,(Number(S.date.slice(0,4))-Number(p.started.slice(0,4)))*12+Number(S.date.slice(5,7))-Number(p.started.slice(5,7))-(S.date.slice(8)<p.started.slice(8)?1:0)):0;return [esc(u.name),esc(p?.position||'—'),dt(p?.started),p?.started?Math.floor(months/12)+' г. '+months%12+' мес.':'—',esc(p?.engagement||'Не заполнено'),p?dt(p.contract_start)+' — '+dt(p.contract_end):'—',esc(p?.employment||'—'),p?rub(p.base)+' + '+p.rate/100+'%':'—',button(p?'Изменить':'Заполнить','mgPersonnel',u.id)]})))+sect('Сроки договоров и испытаний',reminders);
@@ -973,6 +1010,10 @@ root.onclick=async e=>{
     }catch(error){toast(error.message)}finally{b.disabled=false}
     return;
    }
+   case 'agentTopic':agentTopic=b.dataset.id;draw('filters');return;
+   case 'agentAsk':await askAssistant(false);return;
+   case 'agentModel':await askAssistant(true);return;
+   case 'agentClear':agentHistory=[];draw('filters');return;
    case 'mgScenario':cashScenario=b.dataset.id;draw('filters');return;
    case 'mgTab':managementTab=b.dataset.id;draw('filters');return;
    case 'mgShift':managementMonth=shiftMonth((managementMonth||S.date.slice(0,7))+'-01',id).slice(0,7);draw('filters');return;

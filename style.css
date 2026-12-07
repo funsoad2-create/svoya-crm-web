@@ -707,3 +707,13 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .mg-funnel{display:grid;gap:12px;margin:12px 0 18px}.mg-funnel-track{height:16px;background:#edf3e7;border-radius:8px;overflow:hidden}.mg-funnel-track span{height:100%;display:block;border-radius:8px;transition:width .3s ease}
 @media(max-width:850px){.mg-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){.mg-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Private assistant pilot */
+.agent-panel{display:grid;gap:14px}.agent-heading{display:flex;align-items:center;gap:12px}.agent-heading h2{margin:0}.agent-heading p{margin:4px 0;color:#405c4c;font-size:13px}
+.agent-avatar{display:grid;place-items:center;flex-shrink:0;width:52px;height:52px;border-radius:16px;background:#c5db98;color:#285c45;font-weight:800;font-size:20px;letter-spacing:-1px}
+.agent-topics{display:flex;gap:6px;flex-wrap:wrap}.agent-topics button{white-space:normal}.agent-topics button.active{background:#c5db98;color:#101010}
+.agent-chat{display:flex;flex-direction:column;gap:12px;max-height:520px;overflow:auto;background:#f4f7ef;border:1px solid #d5e3d3;padding:14px;border-radius:14px}
+.agent-user{align-self:flex-end;background:#c5db98;max-width:85%;color:#101010;padding:10px 12px;border-radius:12px 12px 3px 12px;overflow-wrap:anywhere}
+.agent-user small{display:block;color:#405c4c;margin-top:3px}.agent-answer{align-self:flex-start;background:#fff;max-width:min(100%,760px);color:#101010;border:1px solid #d5e3d3;padding:12px 14px;border-radius:3px 12px 12px 12px;overflow-wrap:anywhere}
+.agent-answer small{display:block;color:#387b58;font-weight:600;margin-bottom:8px}.agent-text{white-space:pre-wrap;line-height:1.55}.agent-advice{border-top:1px solid #d5e3d3;margin-top:12px;padding-top:12px}.agent-advice b{display:block;margin-bottom:8px;color:#285c45}
+.agent-compose{display:grid;gap:8px}.agent-compose input{width:100%}.agent-compose small{color:#405c4c}.agent-compose .actions{flex-wrap:wrap}

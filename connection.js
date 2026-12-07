@@ -33,7 +33,7 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
   try{
    const response=await fetcher(endpoint+action,{
     credentials:'omit',cache:'no-store',redirect:'error',headers,
-    signal:AbortSignal.timeout(action==='overview'?22000:10000),
+    signal:AbortSignal.timeout(action==='overview'||(action==='management'&&body?.op==='assistant')?22000:10000),
     ...(read?{}:{method:'POST',body:JSON.stringify(body)})
    });
    if(requestGeneration===generation){
