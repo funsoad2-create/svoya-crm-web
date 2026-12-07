@@ -186,8 +186,15 @@ export function cashForecast(data,horizon=30,includeExpected=true){
 }
 
 export function resolveAssistantQuestion(text,previous='summary'){
- const q=String(text||'').toLowerCase().replace(/ё/g,'е').trim();
- const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ const q=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9 .?,-]/g,' ').replace(/\s+/g,' ').trim();
+ const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел|предыдущ.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц|месяц назад/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ const months=['январ','феврал','март','апрел','ма[йея]','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ const idx=months.findIndex(m=>new RegExp('(?:^|[^а-я])'+m).test(q)),year=q.match(/(?:^|[^0-9])(20[0-9]{2})(?:[^0-9]|$)/)?.[1];
+ const explicitMonth=idx>=0||/месяц|месяце/.test(q);
+ const hasPeriod=period!=='month'||explicitMonth;
+ const broad=/^(?:(?:а|и|ну|так|итак|тогда) +)*(?:как|что|какие итоги|какие результаты|подведи итоги|покажи итоги|итоги|результаты|обзор|сводка)(?: +(?:прошел|прошла|прошли|закрыли|обстоят|дела|успехи|с|у нас|вышло|получилось|завершился|по|за|в|на|был|было|были|этот|этом|тот|текущем|прошлый|прошлом|прошлого|предыдущий|предыдущем|месяц|месяце|месяца|неделя|неделю|неделе|сегодня|вчера|все|время|[а-я]+))*/.test(q);
+ const follow=/^(?:(?:а|и|ну|тогда|так|еще) +)*(?:(?:за|на|в|по) +)?(?:сегодня|вчера|(?:прошл|предыдущ|этом|текущ|этот).*месяц[еа]?|(?:прошл|предыдущ|эт|текущ).*недел[юеиья]|месяц|недел[юя]|все время|весь период)[?!. ]*$/.test(q);
+ const historicalTopics=['summary','review','receipts','plan','team','sales','goals','economics'];
  let topic=null;
  if(!q)topic=previous;
  else if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))topic='cash';
@@ -200,11 +207,11 @@ export function resolveAssistantQuestion(text,previous='summary'){
  else if(/планинг|план.*работ|задач|завтра/.test(q))topic='planning';
  else if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))topic='team';
  else if(/цел|развит/.test(q))topic='goals';
- else if(/обзор|сводк|ситуац|отчет|как дел|анализ/.test(q))topic='summary';
- else if(/^(а |и |ну |тогда )*(за |на |в )?(сегодня|вчера|.*недел[юеи]|(?:прошл|предыдущ|этом|текущ).*месяц[еа]?|месяц|все время)[?!. ]*$/.test(q))topic=previous;
- const months=['январ','феврал','март','апрел','ма[йея]','июн','июл','август','сентябр','октябр','ноябр','декабр'];
- const idx=months.findIndex(m=>new RegExp('(?:^|[^а-я])'+m).test(q)),year=q.match(/(?:^|[^0-9])(20[0-9]{2})(?:[^0-9]|$)/)?.[1];
- return idx>=0?{topic:topic||previous,period:'month',calendarMonth:idx+1,...(year?{year:Number(year)}:{})}:{topic,period};
+ else if(hasPeriod&&broad)topic='review';
+ else if(follow||idx>=0&&q.split(' ').length<=4)topic=historicalTopics.includes(previous)&&previous!=='summary'?previous:'review';
+ else if(/обзор|сводк|ситуац|отчет|как дел|анализ|итоги|результат/.test(q))topic=hasPeriod?'review':'summary';
+ const query=idx>=0?{topic,period:'month',calendarMonth:idx+1,...(year?{year:Number(year)}:{})}:{topic,period};
+ return query;
 }
 export function assistantSelectedMonth(query,selected,today){
  const now=today.slice(0,7);
