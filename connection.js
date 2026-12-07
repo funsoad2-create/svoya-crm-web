@@ -1,5 +1,15 @@
 const endpoint="https://saygtyfvjrhmcuailutk.supabase.co/functions/v1/crm-api/";
-let session="";
+// Preserve the server-issued session across page refreshes in this tab.
+const storageKey='svoya-crm:session:v1';
+const validSession=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
+function restoreSession(){
+ try{const value=sessionStorage.getItem(storageKey);return validSession(value)?value:''}catch{return ''}
+}
+let session=restoreSession();
+function setSession(value){
+ session=validSession(value)?value:'';
+ try{if(session)sessionStorage.setItem(storageKey,session);else sessionStorage.removeItem(storageKey)}catch{/* storage unavailable: keep in-memory session */}
+}
 let generation=0;
 const retryDelays=[500,1500];
 const retryable=status=>status===408||status===429||status>=500;
@@ -27,9 +37,9 @@ export async function request(action,body,{fetcher=fetch,wait=sleep}={}){
     ...(read?{}:{method:'POST',body:JSON.stringify(body)})
    });
    if(requestGeneration===generation){
-    if(response.status===401&&action!=='login'){session='';generation++;}
-    if(action==='login'&&response.ok){const next=response.headers.get('X-CRM-Session');if(!next||!/^[A-Za-z0-9_-]{43}$/.test(next))throw new RequestError('Не удалось получить сессию');session=next;}
-    if(action==='logout'&&response.ok)session='';
+    if(response.status===401&&action!=='login'){setSession('');generation++;}
+    if(action==='login'&&response.ok){const next=response.headers.get('X-CRM-Session');if(!validSession(next))throw new RequestError('Не удалось получить сессию');setSession(next);}
+    if((action==='logout'||action==='password')&&response.ok){setSession('');generation++;}
    }
    const temporary=retryable(response.status);
    let data;

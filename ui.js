@@ -1,4 +1,4 @@
-import {request} from './connection.js';
+import {request} from './connection.js?v=session14';
 import {financePeriod,financeScope,overviewNumbers,installmentPlan} from './finance.js?v=planner13';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
