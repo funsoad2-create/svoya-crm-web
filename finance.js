@@ -133,3 +133,54 @@ export function reportWorkbook(sheets){
  const end=header(22,[[0,4,0x06054b50],[8,2,files.length],[10,2,files.length],[12,4,centralSize],[16,4,offset]]);
  return new Blob([...chunks,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
+
+// Private management analytics: current-owner attribution and explicitly recorded dates.
+export function managementAnalytics(data,start,end){
+ if(!['admin','lead'].includes(data.me.role)||!data.management)throw Error('Доступ ограничен');
+ const M=data.management,month=start.slice(0,7),within=d=>!!d&&d>=start&&d<end,asOf=d=>!!d&&d<end&&d<=data.date;
+ const cohort=data.clients.filter(c=>within(c.created_on)),ids=new Set(cohort.map(c=>c.id));
+ const consulted=cohort.filter(c=>asOf(c.consulted_on)),contractIds=new Set(data.contracts.filter(c=>ids.has(c.client)&&asOf(c.signed_on)).map(c=>c.client));
+ const paidIds=new Set(data.payments.filter(p=>ids.has(p.client)&&asOf(p.paid)).map(p=>p.client));
+ const signed=cohort.filter(c=>contractIds.has(c.id)),paid=signed.filter(c=>paidIds.has(c.id)),completed=cohort.filter(c=>asOf(c.completed_on));
+ const converted=consulted.filter(c=>contractIds.has(c.id)&&data.contracts.some(k=>k.client===c.id&&asOf(k.signed_on)&&k.signed_on>=c.consulted_on)).length;
+ const group=(rows,key)=>Object.entries(rows.reduce((a,r)=>{const k=key(r);a[k]=(a[k]||0)+1;return a},Object.create(null))).sort((a,b)=>b[1]-a[1]);
+ const employees=data.users.filter(u=>u.active||data.clients.some(c=>c.owner===u.id)||M.payroll.some(p=>p.uid===u.id&&p.month===month)).map(u=>{
+  const scope=financeScope(data,u.id),m=overviewNumbers(scope,{start,end}),p=M.payroll.find(p=>p.uid===u.id&&p.month===month),k=M.kpi.find(k=>k.uid===u.id&&k.month===month);
+  const clients=scope.clients,cons=clients.filter(c=>within(c.consulted_on)).length,services=clients.filter(c=>within(c.completed_on)).length;
+  return {id:u.id,name:u.name,receipts:m.received,contracts:m.contractCount,consultations:cons,services,average:m.averageDeal,overdue:m.overdue,base:p?p.net+p.deduction:null,confirmed:!!p?.confirmed,kpi:k||null,expenses:0};
+ });
+ const expense=total(M.expenses.filter(e=>within(e.paid)),'cents'),income=employees.reduce((n,e)=>n+e.receipts,0);
+ if(income>0){
+  const shares=employees.map(e=>{const x=expense*e.receipts/income;e.expenses=Math.floor(x);return {e,r:x-e.expenses}}).sort((a,b)=>b.r-a.r||a.e.id-b.e.id);
+  let rest=expense-employees.reduce((n,e)=>n+e.expenses,0);
+  for(let i=0;i<rest;i++)shares[i%shares.length].e.expenses++;
+ }
+ employees.forEach(e=>{e.contribution=e.base===null?null:e.receipts-e.base-e.expenses});
+ const staleCut=new Date(Date.parse(data.date)-7*86400000).toISOString().slice(0,10),last=new Map();
+ for(const c of data.comments){const date=c.at?.slice(0,10);if(date&&(!last.has(c.client)||last.get(c.client)<date))last.set(c.client,date)}
+ const stale=data.clients.filter(c=>['Активный','Потенциальный'].includes(c.status)&&c.created_on&&c.created_on<=staleCut&&(last.get(c.id)||c.created_on)<=staleCut&&!data.tasks.some(t=>t.client===c.id&&!t.done&&t.due>=data.date));
+ const critical=data.dues.filter(d=>d.balance>0&&d.due&&Math.floor((Date.parse(data.date)-Date.parse(d.due))/86400000)>=data.settings.escalate);
+ const reviews=new Map((data.debtReviews||[]).map(r=>[r.inst,r]));
+ const pending=critical.filter(d=>!reviews.has(d.id)||reviews.get(d.id).next_date<=data.date);
+ const lateTasks=data.tasks.filter(t=>!t.done&&t.due<data.date);
+ const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start))/86400000)),elapsed=Math.max(0,Math.min(days,Math.floor((Date.parse(data.date)-Date.parse(start))/86400000)+1));
+ const behind=elapsed>0?employees.filter(e=>e.kpi?.receipts>0&&e.receipts<e.kpi.receipts*elapsed/days):[];
+ const goals=M.goals.filter(g=>g.month===month&&!g.closed&&g.due<data.date&&g.actual<g.target);
+ return {employees,expense,unallocated:income?0:expense,funnel:{cohort:cohort.length,consulted:consulted.length,signed:signed.length,paid:paid.length,completed:completed.length,converted,withoutConsultation:signed.filter(c=>!c.consulted_on||!asOf(c.consulted_on)).length,sources:group(cohort,c=>c.lead_source||'Не указан'),refusals:group(cohort.filter(c=>c.label==='declined'||c.decline_reason),c=>c.decline_reason||'Не указана')},stale,pending,lateTasks,behind,goals};
+}
+
+export function cashForecast(data,horizon=30,includeExpected=true){
+ if(!['admin','lead'].includes(data.me.role)||!data.management)throw Error('Доступ ограничен');
+ const M=data.management,today=data.date,end=new Date(Date.parse(today)+horizon*86400000).toISOString().slice(0,10);
+ const current=M.cash?.as_of===today,opening=current?M.cash.balance:null,rows=[];
+ const inflows=new Map(),outflows=new Map();
+ const overdue=data.dues.filter(d=>d.balance>0&&(d.promise||d.due)&&(d.promise||d.due)<today);
+ const undated=data.dues.filter(d=>d.balance>0&&!(d.promise||d.due));
+ for(const d of data.dues){const date=d.promise||d.due;if(d.balance>0&&date>=today&&date<end)inflows.set(date,(inflows.get(date)||0)+d.balance)}
+ const obligations=M.obligations.filter(o=>!o.settled);
+ for(const o of obligations){const date=o.due<today?today:o.due;if(date<end)outflows.set(date,(outflows.get(date)||0)+o.cents)}
+ let balance=opening;
+ for(let i=0;i<horizon;i++){const date=new Date(Date.parse(today)+i*86400000).toISOString().slice(0,10),incoming=inflows.get(date)||0,outgoing=outflows.get(date)||0;if(balance!==null)balance+=(includeExpected?incoming:0)-outgoing;rows.push({date,incoming,outgoing,balance})}
+ const payrollRemaining=M.payroll.reduce((n,p)=>n+Math.max(0,p.net-total(M.payments.filter(v=>v.uid===p.uid&&v.month===p.month),'cents')),0);
+ return {current,opening,rows,expected:total(rows,'incoming'),outgoing:total(rows,'outgoing'),overdue:total(overdue,'balance'),undated:total(undated,'balance'),payrollRemaining,plannedPayroll:total(obligations.filter(o=>o.kind==='ФОТ'&&o.due<end),'cents'),firstGap:rows.find(r=>r.balance!==null&&r.balance<0)||null};
+}
