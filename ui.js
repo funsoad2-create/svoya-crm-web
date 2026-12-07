@@ -232,6 +232,7 @@ function overviewContent(){
   return [metricLabels[key],value===null?'—':countKeys.includes(key)?value:rub(value),tone,value,!countKeys.includes(key)];
  });
  const panels={
+  manager:()=>can('admin','lead')?sect('Контроль руководителя',managerControl(owner)):'',
   plan:()=>sect(period==='week'?'План команды на неделю':'План команды на месяц',
     (owner?'<p class="report-note">Общий план и выполнение всей команды</p>':'')+planProgress(periodValues(period==='week'?'week':'month',period==='all'?S.date:homeDate||S.date))+button('Открыть отчёты','nav','reports','link')),
   chart:()=>sect('Динамика платежей',chart(scoped)),
@@ -401,11 +402,26 @@ function clientLinkList(c){
   return `<a class="client-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(url.hostname==='amocrm.ru'||url.hostname.endsWith('.amocrm.ru')?'amoCRM':url.hostname)} ↗</a>`;
  }).join('');
 }
+function criticalDebts(owner=''){
+ const cutoff=shiftDays(S.date,-S.settings.escalate);
+ return S.dues.filter(d=>d.balance>0&&d.due&&d.due<=cutoff&&(!owner||d.owner===owner)).sort((a,b)=>a.due.localeCompare(b.due)||b.balance-a.balance);
+}
+function managerControl(owner=''){
+ if(!can('admin','lead'))return none('Доступно руководителю и администратору');
+ const rows=criticalDebts(owner),reviews=new Map((S.debtReviews||[]).map(r=>[r.inst,r]));
+ const pending=rows.filter(d=>!reviews.get(d.id)||reviews.get(d.id).next_date<=S.date);
+ const latest=new Map();for(const c of S.comments){if(!latest.has(c.client))latest.set(c.client,c)}
+ return `<div class="manager-control"><div class="manager-kpis">${statsCards([['Критический долг',rub(sum(rows,'balance')),'rose'],['Требуют проверки',String(pending.length),'sand'],['Под контролем',String(rows.length-pending.length),'mint']])}</div>${rows.length?table(['Клиент','Ответственный','Просрочка','Остаток','Последний комментарий','Причина неоплаты','Следующее действие','Контроль'],rows.map(d=>{
+ const r=reviews.get(d.id),comment=latest.get(d.client),due=!r||r.next_date<=S.date,days=Math.round((Date.parse(S.date)-Date.parse(d.due))/86400000);
+ return [link(d.client),esc(uname(d.owner)),days+' дн.',rub(d.balance),comment?`<div class="manager-note" title="${esc(comment.body)}">${esc(dt(comment.at))} · ${esc(comment.body)}</div>`: 'Нет комментариев',r?`<div class="manager-note" title="${esc(r.reason)}">${esc(r.reason)}</div>`:'Не указана',r?`<div class="manager-note" title="${esc(r.next_action)}">${esc(r.next_action)}<small>${dt(r.next_date)} · ${esc(uname(r.actor))}</small></div>`:'Не назначено',`<div class="manager-review"><span class="task-status ${due?'task-late':'task-done'}">${due?'Нужна проверка':'Проверено'}</span>${button('Проверить','reviewDebt',d.id,'ghost')}</div>`]
+ })):none('Критической просрочки нет')}<p class="report-note">Долг остаётся здесь до погашения или изменения договорного срока. Проверка не списывает задолженность.</p></div>`;
+}
 function taskTable(rows){
  return table(['Задача','Исполнитель','Срок','Статус','Действие'],rows.map(t=>{
   const tone=t.done?'done':t.due&&t.due<S.date?'late':t.due===S.date?'today':'open';
   const label={done:'Выполнена',late:'Просрочена',today:'Сегодня',open:'В работе'}[tone];
-  const finish=!t.done&&(t.owner===S.me.id||can('admin','lead'))?button('Завершить','done',t.id,'primary task-finish'):'';
+  const managerTask=t.trigger_key?.startsWith('manager:');
+  const finish=!t.done&&(t.owner===S.me.id||can('admin','lead'))?(managerTask?button('Проверить','reviewDebt',t.inst,'primary task-finish'):button('Завершить','done',t.id,'primary task-finish')):'';
   const edit=can('admin','lead')&&t.inst===null?`<button class="ghost task-edit" data-act="editTask" data-id="${t.id}" aria-label="Изменить задачу" title="Изменить задачу"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>`:'';
   return [`<div class="task-title"><b>${esc(journalText(t.title))}</b>${link(t.client)}</div>`,esc(uname(t.owner)),dt(t.due),`<span class="task-status task-${tone}">${tone==='done'?'✓ ':''}${label}</span>`,`<div class="task-actions">${finish||'<span></span>'}${edit||'<span></span>'}</div>`];
  }),'Задач пока нет');
@@ -500,7 +516,7 @@ if(k==='home')return overviewContent();
 if(k==='clients')return clientContent();
 if(k==='client'){const c=S.clients.find(x=>x.id===id);if(!c)return none('Клиент не найден');const dues=S.dues.filter(x=>x.client===id);return `<section class="client-summary"><div class="line client-summary-line"><div class="client-summary-main"><div class="actions"><span class="pill">${esc(c.status)}</span>${c.label?stage(c):''}${debtBadge(debtsByClient().get(c.id))}</div>${clientContact(c)}</div><div><small>Остаток по договорам</small><h2>${rub(sum(dues,'balance'))}</h2></div></div></section>`+`<section class="client-links-panel"><div class="line"><h2>Ссылки</h2>${can('admin','lead','staff')?button('Изменить ссылки','editLinks',id):''}</div><div class="client-links">${clientLinkList(c)||none('Ссылок пока нет')}</div></section>`+contractsBlock(id)+clientComments(id)+taskSection('Задачи',S.tasks.filter(t=>t.client===id),id)+sect('История Клиента',clientTimeline(S.history.filter(a=>a.client===id)))}
 if(k==='finance')return paymentContent();
-if(k==='debt')return debtContent();
+if(k==='debt')return (can('admin','lead')?sect('Контроль руководителя',managerControl()):'')+debtContent();
 if(k==='tasks')return '<section>'+filterPanel('tasks','',`<label class="filter task-mine"><span><input type="checkbox" id="mine" ${onlyMine?'checked':''}> Только мои</span></label>`,'','clearTasks')+'</section>'+sect('Напоминания по платежам',reminders(Infinity,onlyMine))+taskSection('Поручения',S.tasks.filter(t=>!onlyMine||t.owner===S.me.id));
 if(k==='team')return sect('Команда',table(['Сотрудник','Роль','Доступ','Открытые задачи',''],S.users.map(u=>[esc(u.name),esc(S.roles[u.role]),u.active?'Активен':'Отключён',S.tasks.filter(t=>t.owner===u.id&&!t.done).length,can('admin')?`<div class="actions">${button('Изменить данные','editUser',u.id)}${u.id!==S.me.id?button('Изменить доступ','access',u.id):''}</div>`:''])));
 if(k==='reports')return reports()+sect('График и факт за шесть месяцев',chart(financeScope(S,reportOwner)))+sect('Нагрузка и задолженность по ответственным',table(['Ответственный','Клиенты','Задачи выполнены','Остаток','Просрочено'],S.users.filter(u=>!reportOwner||String(u.id)===reportOwner).map(u=>{const dues=S.dues.filter(d=>d.owner===u.id);return [esc(u.name),S.clients.filter(c=>c.owner===u.id).length,S.tasks.filter(t=>t.owner===u.id&&t.done).length,rub(sum(dues,'balance')),rub(sum(dues.filter(d=>d.due&&d.due<S.date),'balance'))]})));
@@ -572,7 +588,7 @@ if(['client','finance'].includes(k)&&can('admin','finance','lead')&&S.clients.le
 if(k==='tasks'&&S.clients.length)actions.push(button('+ Задача','task','',''));
 if(k==='tasks'&&can('admin','lead'))actions.push(button('Сроки напоминаний','settings'));
 if(k==='team'&&can('admin'))actions.push(button('+ Сотрудник','user','',''));
-root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;refreshFilterChips();if(k==='clients'&&motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const el=root.querySelector('[data-acquisition-count]');if(el){const target=Number(el.dataset.acquisitionCount),from=Number(oldAcquisition??0),start=performance.now();function tick(t){if(!el.isConnected)return;const p=Math.min(1,(t-start)/420);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}}if(k==='home'&&motion){animateMetricNumbers(previous);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('.overview-switch').forEach((el,i)=>{const end=el.style.getPropertyValue('--selected'),start=oldSwitches[i];if(start==null||start===end)return;const slider=el.querySelector('.overview-slider');slider.animate([{transform:'translateX(calc('+start+' * 100%))'},{transform:'translateX(calc('+end+' * 100%))'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})})}}
+root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>key!=='audit'||can('admin','lead')).map(([key,title])=>key==='debt'&&can('admin','lead')?button(title+' · '+new Set(criticalDebts().map(d=>d.client)).size,'nav',key,key===active?'active':''):button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;refreshFilterChips();if(k==='clients'&&motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const el=root.querySelector('[data-acquisition-count]');if(el){const target=Number(el.dataset.acquisitionCount),from=Number(oldAcquisition??0),start=performance.now();function tick(t){if(!el.isConnected)return;const p=Math.min(1,(t-start)/420);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}}if(k==='home'&&motion){animateMetricNumbers(previous);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('.overview-switch').forEach((el,i)=>{const end=el.style.getPropertyValue('--selected'),start=oldSwitches[i];if(start==null||start===end)return;const slider=el.querySelector('.overview-slider');slider.animate([{transform:'translateX(calc('+start+' * 100%))'},{transform:'translateX(calc('+end+' * 100%))'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})})}}
 const field=(label,key,type='text',value='',extra='',required=true)=>`<label>${label}<input ${required?'required':''} type="${type}" name="${key}" value="${esc(value)}" ${extra}></label>`;
 const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select name="${key}" ${required?'required':''}>${optionList(pairs,selected)}</select></label>`;
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);
@@ -620,6 +636,13 @@ function overviewWidgetFields(){
 }
 let saving=null;
 function openForm(act,id){let fields='',extra={},title='';
+if(act==='reviewDebt'){
+ const d=S.dues.find(x=>x.id===id);if(!d||!d.balance||!can('admin','lead'))return;
+ const r=(S.debtReviews||[]).find(x=>x.inst===id);
+ title='Контроль руководителя · '+cname(d.client);extra={id};
+ fields='<p>Остаток: <b>'+rub(d.balance)+'</b></p>'+field('Причина неоплаты','reason','text',r?.reason||'','maxlength="1000"')+field('Следующее действие','next_action','text',r?.next_action||'','maxlength="1000"')+field('Дата следующей проверки','next_date','date',r?.next_date>S.date?r.next_date:shiftDays(S.date,1),'min="'+shiftDays(S.date,1)+'"');
+}
+
 if(act==='overview'){title='Мой обзор';overviewDraft=structuredClone(S.overview||defaultOverview);fields=overviewWidgetFields()}
 if(act==='createClient'||act==='editClient'){const c=S.clients.find(x=>x.id===id)||{};title=c.id?'Редактирование Клиента':'Новый Клиент';extra={id,version:c.version};fields=field('Название','name','text',c.name)+`<label>Контакт<input name="contact" maxlength="500" value="${esc(contactText(c))}"></label><label>Ссылки <small class="muted">По одной ссылке на строку</small><textarea name="links" maxlength="4200">${esc(c.links?.join('\n')||'')}</textarea></label>`+options('Ответственный','owner',members(),c.owner||S.me.id)+options('Статус','status',['Активный','Потенциальный','Архив'].map(x=>[x,x]),c.status)+options('Ярлык','label',[['','Без ярлыка'],...Object.entries(S.clientLabels)],c.label||'',false)}
 if(act==='contract'){title='Новый договор';fields=customers(id)+field('Дата договора','signed','date',S.date,`max="${S.date}"`)+contractSchedule()}

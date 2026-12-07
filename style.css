@@ -653,3 +653,12 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 
 /* Employee overview selector */
 .compact-overview-toolbar #homeEmployee{width:100%;min-width:0;height:40px;min-height:40px;margin:0;background-color:#e7efe2;border:1px solid #d5e3d3;border-radius:10px;font-size:13px;font-weight:650;color:#101010}
+
+/* Manager debt control */
+.manager-note{max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#101010}
+.manager-note small{display:block;color:#101010}
+.manager-review{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.manager-review button{min-height:34px}
+.manager-control .report-note{color:#101010}
+.manager-kpis .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:650px){.manager-kpis .stats{grid-template-columns:1fr}}
