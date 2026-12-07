@@ -1,5 +1,5 @@
 import {request} from './connection.js?v=session14';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan} from './finance.js?v=planner13';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook} from './finance.js?v=report15';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let S,info,search='',status='',onlyMine=false,clientMonth=null,clientOwner='',clientLabel='',clientDebt='',debtOwner='',debtMonth='',debtClient='',reportMode='month',reportDate='',activeContract=0,busy=false,loading=false;
@@ -596,6 +596,7 @@ function animateResults(element){
 }
 function draw(motion=''){if(!S)return;const oldAcquisition=root.querySelector('[data-acquisition-count]')?.textContent;const oldSwitches=[...root.querySelectorAll('.overview-switch')].map(e=>e.style.getPropertyValue('--selected'));const previous=new Map([...root.querySelectorAll('[data-metric-value]')].map(el=>[el.dataset.metricKey,Number(el.dataset.metricValue)]));const {key:k,id}=route(),active=k==='client'?'clients':k,actions=[];
 if(k==='home')actions.push(button('Настроить обзор','overview'));
+if(k==='reports'&&can('admin','lead'))actions.push(button('Скачать Excel','exportReport','','primary'));
 actions.unshift(button('Поиск · ⌘ K','quickSearch'));
 if(['home','clients'].includes(k)&&can('staff','admin','lead'))actions.push(button('+ Клиент','createClient','',''));
 if(k==='client'&&can('admin','lead','staff'))actions.push(button('Редактировать','editClient',id));
@@ -878,6 +879,17 @@ root.onclick=async e=>{
     b.innerHTML=contactIcon('check');b.classList.add('copied');toast('Контакт скопирован');setTimeout(()=>{if(b.isConnected){b.innerHTML=contactIcon('copy');b.classList.remove('copied')}},1400);return;
    }
    case 'editLinks':openForm('editClient',id);$('#fields [name=links]')?.focus();return;
+   case 'exportReport':{
+    if(!can('admin','lead'))return;
+    b.disabled=true;
+    try{
+     const period={...range(reportMode,reportDate||S.date),mode:reportMode},owner=reportOwner;
+     const data=await api('state'),book=reportWorkbook(managementReport(data,period,owner));
+     const url=URL.createObjectURL(book),a=document.createElement('a');a.href=url;a.download='Своя-CRM-отчёт-'+period.start+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+     toast('Отчёт выгружен');
+    }catch(error){toast(error.message)}finally{b.disabled=false}
+    return;
+   }
    case 'reportMode':reportMode=b.dataset.id;draw('metrics');return;
    case 'reportShift':{
     const {start}=range(reportMode,reportDate||S.date);
