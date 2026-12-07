@@ -184,3 +184,22 @@ export function cashForecast(data,horizon=30,includeExpected=true){
  const payrollRemaining=M.payroll.reduce((n,p)=>n+Math.max(0,p.net-total(M.payments.filter(v=>v.uid===p.uid&&v.month===p.month),'cents')),0);
  return {current,opening,rows,expected:total(rows,'incoming'),outgoing:total(rows,'outgoing'),overdue:total(overdue,'balance'),undated:total(undated,'balance'),payrollRemaining,plannedPayroll:total(obligations.filter(o=>o.kind==='ФОТ'&&o.due<end),'cents'),firstGap:rows.find(r=>r.balance!==null&&r.balance<0)||null};
 }
+
+export function resolveAssistantQuestion(text,previous='summary'){
+ const q=String(text||'').toLowerCase().replace(/ё/g,'е').trim();
+ const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ let topic=null;
+ if(!q)topic=previous;
+ else if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))topic='cash';
+ else if(/сколько.*(собра|получ|заработ|поступ|оплат|принес)|собрали|сбор денег|выручк|поступлен|получен.*оплат|сколько.*денег.*приш|сколько.*пришло|сколько.*платеж/.test(q))topic='receipts';
+ else if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат/.test(q))topic='debt';
+ else if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))topic='sales';
+ else if(/гпх|кадр|продл|испытательн|договор.*сотрудник/.test(q))topic='hr';
+ else if(/экономик|рентабель|прибыл|фот|зарплат|расход|теря.*деньг/.test(q))topic='economics';
+ else if(/планинг|план.*работ|задач|завтра/.test(q))topic='planning';
+ else if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))topic='team';
+ else if(/цел|развит/.test(q))topic='goals';
+ else if(/обзор|сводк|ситуац|отчет|как дел|анализ/.test(q))topic='summary';
+ else if(/^(а |и |ну |тогда )*(за |на )?(сегодня|вчера|.*недел[юеи]|.*месяц|все время)[?!. ]*$/.test(q))topic=previous;
+ return {topic,period};
+}

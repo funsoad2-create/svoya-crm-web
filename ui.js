@@ -1,5 +1,5 @@
 import {request} from './connection.js?v=assistant18';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast} from './finance.js?v=analytics17';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion} from './finance.js?v=assistant19';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let managementTab='summary',managementMonth='',cashScenario='expected',agentHistory=[],agentBusy=false,agentTopic='summary';
@@ -550,37 +550,23 @@ function mgAnalyticsContent(start,end,month){
  }
  return sect('Центр внимания',statsCards([['Взносы требуют проверки',A.pending.length,'rose'],['Клиенты без комментария 7 дней',A.stale.length,'sand'],['Просроченные поручения',A.lateTasks.length,'rose'],['Отставание от темпа KPI',A.behind.length,'sand'],['Просроченные цели месяца',A.goals.length,'rose']])+'<p class="report-note">Долги и поручения — на сегодня. Отставание от KPI сравнивается с равномерным календарным темпом месяца. Клиенты без комментария не менее 7 дней и без будущей задачи — сигнал проверить карточку, а не оценка качества работы.</p>')+sect('Клиенты без комментария и будущей задачи',table(['Клиент','Ответственный','Дата создания'],A.stale.map(c=>[link(c.id),esc(uname(c.owner)),dt(c.created_on)])))+sect('Просроченные задачи',taskTable(A.lateTasks))+sect('Отставание от плана поступлений',table(['Сотрудник','Факт','План месяца'],A.behind.map(e=>[esc(e.name),rub(e.receipts),rub(e.kpi.receipts)])))+sect('Просроченные цели',table(['Цель','Ответственный','Срок'],A.goals.map(g=>[esc(g.title),esc(uname(g.owner)),dt(g.due)])));
 }
-const agentTopics={summary:'Обзор ситуации',debt:'Дебиторка',team:'Эффективность команды',sales:'Воронка продаж',cash:'Кассовый прогноз',hr:'Кадровые сроки',planning:'План работы',goals:'Цели месяца',economics:'Экономика'};
+const agentTopics={summary:'Обзор ситуации',receipts:'Поступления',debt:'Дебиторка',team:'Эффективность команды',sales:'Воронка продаж',cash:'Кассовый прогноз',hr:'Кадровые сроки',planning:'План работы',goals:'Цели месяца',economics:'Экономика'};
 function assistantContent(month){
  return `<section class="agent-panel"><div class="agent-heading"><div class="agent-avatar" aria-hidden="true">AI</div><div><h2>Своя AI · тестовая версия</h2><p>Помощник руководителя · только чтение данных</p></div></div><p class="report-note">Цифры рассчитываются CRM. Языковая модель по желанию получает только агрегированные счётчики и проценты. ФИО, суммы, документы, комментарии и текст вопроса ей не передаются. До 5 запросов модели в сутки на всю CRM.</p><div class="agent-topics">${Object.entries(agentTopics).map(([k,label])=>`<button class="${agentTopic===k?'active':'ghost'}" data-act="agentTopic" data-id="${k}" ${agentBusy?'disabled':''}>${esc(label)}</button>`).join('')}</div><div class="agent-chat" role="log" aria-live="polite">${agentHistory.length?agentHistory.map(h=>`<div class="agent-user">${esc(h.question)}<small>${esc(h.month)}</small></div><div class="agent-answer"><small>${esc(h.mode==='model'?'Расчёты CRM + экспериментальный ИИ-совет':h.mode==='fallback'?'Расчёты CRM · резервный режим':'Расчёты CRM')}</small><div class="agent-text">${esc(h.text)}</div>${h.notice?'<p class="report-note">'+esc(h.notice)+'</p>':''}${h.advice?'<div class="agent-advice"><b>Рекомендации языковой модели · проверьте перед применением</b><div class="agent-text">'+esc(h.advice)+'</div></div>':''}</div>`).join(''):'<div class="agent-answer">Выберите тему или напишите вопрос о дебиторке, KPI, продажах, ФОТ, целях, кадровых сроках или кассовом прогнозе. Для произвольных вопросов вне этих тем пока нет поддержки.</div>'}${agentBusy?'<div class="agent-answer" role="status">Формируется анализ…</div>':''}</div><div class="agent-compose"><label>Вопрос или тема<input id="agentQuestion" maxlength="300" placeholder="Например: кто отстаёт от плана?" ${agentBusy?'disabled':''}></label><div class="actions"><button class="primary" data-act="agentAsk" ${agentBusy?'disabled':''}>Анализ CRM</button><button class="ghost" data-act="agentModel" ${agentBusy?'disabled':''}>Анализ + ИИ-совет</button><button class="ghost" data-act="agentClear" ${agentBusy?'disabled':''}>Очистить чат</button></div><small>Период: ${esc(month)}. История только до обновления страницы. Агент не изменяет записи.</small></div></section>`;
 }
-function resolveAgentTopic(text){
- const q=text.toLowerCase().trim();
- if(!q)return agentTopic;
- if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат/.test(q))return 'debt';
- if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))return 'cash';
- if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))return 'sales';
- if(/гпх|кадр|продл|испытательн|договор.*сотрудник/.test(q))return 'hr';
- if(/экономик|рентабель|прибыл|фот|зарплат|расход|теря.*деньг/.test(q))return 'economics';
- if(/планинг|план.*работ|задач|завтра|на неделю/.test(q))return 'planning';
- if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))return 'team';
- if(/цел|развит/.test(q))return 'goals';
- if(/обзор|сводк|ситуац|поступлен|отч[её]т|как дел|анализ/.test(q))return 'summary';
- return null;
-}
 async function askAssistant(ai){
  if(agentBusy||!can('admin','lead'))return;
- const question=$('#agentQuestion')?.value.trim()||'',topic=resolveAgentTopic(question),{month}=managementPeriod(),version=sessionVersion;
- if(!topic){agentHistory.push({question,month,mode:'rules',text:'Этот вопрос пока не поддерживается. Выберите одну из девяти тем анализа.'});draw('filters');return}
+ const question=$('#agentQuestion')?.value.trim()||'',query=resolveAssistantQuestion(question,agentTopic),topic=query.topic,{month}=managementPeriod(),version=sessionVersion;
+ if(!topic){agentHistory.push({question,month,mode:'rules',text:'Этот вопрос пока не поддерживается. Выберите одну из десяти тем анализа.'});draw('filters');return}
  agentTopic=topic;agentBusy=true;draw('filters');
  const label=question||agentTopics[topic];
  try{
   // Fetch deterministic answer first. The optional model never blocks access to these figures.
-  const result=await api('management',{op:'assistant',topic,month,ai:false});
+  const result=await api('management',{op:'assistant',topic,month,period:query.period,ai:false});
   if(version!==sessionVersion||!S)return;
   const entry={...result,question:label};agentHistory.push(entry);if(agentHistory.length>12)agentHistory.shift();draw('filters');
   if(ai){
-   try{const improved=await api('management',{op:'assistant',topic,month,ai:true});if(version===sessionVersion&&S)Object.assign(entry,improved,{question:label})}
+   try{const improved=await api('management',{op:'assistant',topic,month,period:query.period,ai:true});if(version===sessionVersion&&S)Object.assign(entry,improved,{question:label})}
    catch(e){if(version===sessionVersion&&S)Object.assign(entry,{mode:'fallback',notice:'Модель не ответила. Расчёты CRM сохранены.'})}
   }
  }catch(e){if(version===sessionVersion&&S)agentHistory.push({question:label,month,mode:'fallback',text:e.message})}
