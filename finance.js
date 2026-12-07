@@ -187,7 +187,7 @@ export function cashForecast(data,horizon=30,includeExpected=true){
 
 export function resolveAssistantQuestion(text,previous='summary'){
  const q=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9 .?,-]/g,' ').replace(/\s+/g,' ').trim();
- const period=/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел|предыдущ.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц|месяц назад/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ const period=/завтра/.test(q)?'tomorrow':/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел|предыдущ.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц|месяц назад/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
  const months=['январ','феврал','март','апрел','ма[йея]','июн','июл','август','сентябр','октябр','ноябр','декабр'];
  const idx=months.findIndex(m=>new RegExp('(?:^|[^а-я])'+m).test(q)),year=q.match(/(?:^|[^0-9])(20[0-9]{2})(?:[^0-9]|$)/)?.[1];
  const explicitMonth=idx>=0||/месяц|месяце/.test(q);
@@ -202,6 +202,7 @@ export function resolveAssistantQuestion(text,previous='summary'){
  else if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат|не заплат|не внес/.test(q))topic='debt';
  else if(/зарплат|фот|оклад|расход|преми|прибыл|рентабель/.test(q))topic='economics';
  else if(/(?:ожида|будут|будет|предстоит|должн[ыоа]?|запланир|обещан|график).*(?:оплат|платеж|поступ|деньг)|(?:оплат|платеж|поступ).*(?:ожида|будут|будет|завтра|по графику)/.test(q))topic='cash';
+ else if(/кто.*(?:лидирует|лучше|больше всего|меньше всего|самый|самая)|рейтинг.*сотрудник/.test(q))topic='team';
  else if(/оплат|платеж|заплат|внесли|взнос|поступлен|поступил|собрал|сбор денег|выручк|пришл[ои].*деньг|деньг.*пришл|сколько.*(?:собра|получ|заработ|принес)|(?:получили|получено|поступило).*денег/.test(q))topic='receipts';
  else if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))topic='sales';
  else if(/гпх|кадр|продл|испытательн|договор.*сотрудник/.test(q))topic='hr';
@@ -209,6 +210,7 @@ export function resolveAssistantQuestion(text,previous='summary'){
  else if(/планинг|план.*работ|задач|завтра/.test(q))topic='planning';
  else if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))topic='team';
  else if(/цел|развит/.test(q))topic='goals';
+ else if(/новых клиент|новые клиент|сколько.*клиент|сколько.*договор|заключил|подписал|сколько.*сделок/.test(q))topic='review';
  else if(hasPeriod&&broad)topic='review';
  else if(follow||idx>=0&&q.split(' ').length<=4)topic=historicalTopics.includes(previous)&&previous!=='summary'?previous:'review';
  else if(/обзор|сводк|ситуац|отчет|как дел|анализ|итоги|результат/.test(q))topic=hasPeriod?'review':'summary';
@@ -220,4 +222,38 @@ export function assistantSelectedMonth(query,selected,today){
  if(query.calendarMonth){const mm=String(query.calendarMonth).padStart(2,'0');let year=query.year||Number(now.slice(0,4));if(!query.year&&mm>now.slice(5))year--;return year+'-'+mm;}
  if(query.period==='lastMonth'){const d=new Date(now+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,7)}
  return selected;
+}
+
+
+// Resolve follow-ups against the last successful answer, never against a failed request.
+export function assistantDialogue(text,selected,today,last=null,selectedTopic='summary'){
+ const q=String(text||'').trim().toLowerCase().replace(/ё/g,'е');
+ const previous=last?.topic||selectedTopic;
+ const query=resolveAssistantQuestion(text,previous);
+ const named=query.calendarMonth||query.period!=='month'||/месяц|месяце/.test(q);
+ const continuation=/^(?:а|и|ну|тогда|так|а еще)\s+|^(?:кто|сколько именно|а сколько|подробнее|почему|за счет чего|как именно|из них)(?:\s|[?!.,]|$)/.test(q);
+ const monthOnly=['team','sales','goals','economics','summary'];
+ if(!query.topic&&last&&/^(?:а |и |ну )?(?:подробнее|детальнее|почему|за счет чего|сколько именно|сколько|кто|какие клиенты|а сколько)[?!. ]*$/.test(q))query.topic=previous;
+ if(!query.topic)return {topic:null,month:selected,period:'month'};
+ let month=assistantSelectedMonth(query,selected,today),period=query.period==='lastMonth'?'month':query.period;
+ if(!named&&last&&continuation){
+  month=last.month;
+  period=last.period||'month';
+ }
+ if(/(?:этот|этом|текущ).*месяц/.test(q)){month=today.slice(0,7);period='month';}
+ if(['today','yesterday','tomorrow','week','lastWeek'].includes(period)){
+  const d=new Date(today+'T00:00:00Z');
+  if(period==='yesterday')d.setUTCDate(d.getUTCDate()-1);
+  if(period==='tomorrow')d.setUTCDate(d.getUTCDate()+1);
+  if(period==='lastWeek')d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)-7);
+  if(period==='week')d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
+  month=d.toISOString().slice(0,7);
+ }
+ if(query.topic==='cash'&&/оплат|платеж|поступ|взнос/.test(q)&&!/кассов|разрыв|ликвид/.test(q))query.topic='expected';
+ if(query.topic==='receipts'&&period==='tomorrow')query.topic='expected';
+ if(monthOnly.includes(query.topic)&&period!=='month'){
+  if(query.topic==='summary')query.topic='review';
+  else return {topic:query.topic,month,period:'month',notice:'Этот показатель доступен помесячно. Показан соответствующий месяц.'};
+ }
+ return {topic:query.topic,month,period};
 }
