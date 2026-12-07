@@ -52,3 +52,20 @@ export function overviewNumbers(data,period){
   averageClient:average(d.received,countClients),averageDebt:average(totals.balance,debtors)
  };
 }
+
+
+export function installmentPlan(cents,count,start,interval='month'){
+ if(!Number.isSafeInteger(cents)||cents<1||!Number.isInteger(count)||count<1||count>240||count>cents||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!['month','week','fortnight','monthEnd'].includes(interval))throw new Error('Проверьте сумму, дату и число платежей');
+ const anchor=new Date(start+'T00:00:00Z');
+ if(!Number.isFinite(anchor.getTime())||anchor.toISOString().slice(0,10)!==start)throw new Error('Некорректная дата');
+ const y=anchor.getUTCFullYear(),m=anchor.getUTCMonth(),d=anchor.getUTCDate(),base=Math.floor(cents/count),rem=cents%count;
+ return Array.from({length:count},(_,i)=>{
+  let date;
+  if(interval==='week'||interval==='fortnight')date=new Date(anchor.getTime()+i*(interval==='week'?7:14)*86400000);
+  else{
+   const first=new Date(Date.UTC(y,m+i,1)),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+   first.setUTCDate(interval==='monthEnd'&&i>0?last:Math.min(d,last));date=first;
+  }
+  return {due:date.toISOString().slice(0,10),cents:base+(i<rem?1:0)};
+ });
+}
