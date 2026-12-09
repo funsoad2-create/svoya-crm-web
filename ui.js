@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=assistant27';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue} from './finance.js?v=assistant27';
+import {request} from './connection.js?v=payroll28';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes} from './finance.js?v=payroll28';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let managementTab='summary',managementMonth='',cashScenario='expected',agentHistory=[],agentBusy=false,agentTopic='summary';
@@ -527,7 +527,7 @@ function journalText(body){
 }
 function clientTimeline(rows){return rows.length?`<div class="client-timeline">${rows.map((a,i)=>`<div class="timeline-event" style="--i:${Math.min(i,8)}"><span class="timeline-dot"></span><div><b>${esc(journalText(a.body))}</b><small>${esc(uname(a.actor))} · ${new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})}</small></div></div>`).join('')}</div>`:none('История пока пуста')}
 function journal(rows){return table(['Дата и время (МСК)','Сотрудник','Действие'],rows.map(a=>[new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}),esc(uname(a.actor)),esc(journalText(a.body))]))}
-const managementTabs={summary:'Сводка',personnel:'Сотрудники',payroll:'ФОТ',goals:'Развитие направления',expenses:'Расходы',control:'Центр внимания',kpi:'KPI',funnel:'Воронка',economics:'Экономика',cash:'Кассовый прогноз',assistant:'Своя AI'};
+const managementTabs={summary:'Сводка',personnel:'Сотрудники',payroll:'ФОТ',motivation:'Мотивация',goals:'Развитие направления',expenses:'Расходы',control:'Центр внимания',kpi:'KPI',funnel:'Воронка',economics:'Экономика',cash:'Кассовый прогноз',assistant:'Своя AI'};
 const managementGoalKinds={manual:'Ручной показатель',receipts:'Поступления, ₽',contracts:'Новые договоры',clients:'Новые клиенты',services:'Выполненные услуги'};
 function managementPeriod(){const m=managementMonth||S.date.slice(0,7);return {month:m,start:m+'-01',end:shiftMonth(m+'-01',1)}}
 function payrollPaid(uid,month){return sum((S.management?.payments||[]).filter(p=>p.uid===uid&&p.month===month),'cents')}
@@ -572,6 +572,17 @@ async function askAssistant(ai){
  }catch(e){if(version===sessionVersion&&S)agentHistory.push({question:label,month,mode:'fallback',text:e.message})}
  finally{if(version===sessionVersion&&S){agentBusy=false;draw('filters');const chat=$('.agent-chat');if(chat)chat.scrollTop=chat.scrollHeight}}
 }
+function salaryContractsTable(query){
+ const M=S.management,assignments=new Map((M.salaryContracts||[]).map(a=>[a.contract,a])),amounts=new Map();
+ for(const d of S.dues)amounts.set(d.contract,(amounts.get(d.contract)||0)+d.cents);
+ const q=String(query||'').trim().toLowerCase();
+ const rows=[...S.contracts].sort((a,b)=>(b.signed_on||'').localeCompare(a.signed_on||'')||b.id-a.id).filter(c=>!q||(cname(c.client)+' '+c.num).toLowerCase().includes(q));
+ return table(['Клиент','Дата договора','Сумма','МП','Колл-менеджер','Юрист','Тип дела / этапы','Действие'],rows.map(c=>{
+  const a=assignments.get(c.id),cl=S.clients.find(x=>x.id===c.client);
+  const mp=a?.mp_uid?uname(a.mp_uid):M.personnel.find(p=>p.uid===cl?.owner&&p.pay_scheme==='mp')?uname(cl.owner)+' · текущий ответственный':'Не назначен';
+  return [esc(cname(c.client)),dt(c.signed_on),rub(amounts.get(c.id)||0),esc(mp),a?.call_uid?esc(uname(a.call_uid)):'Не назначен',a?.lawyer_uid?esc(uname(a.lawyer_uid)):'Не назначен',a?.kind==='court'?'Судебное · взятие '+dt(a.accepted_on)+' · результат '+dt(a.result_on):a?.kind==='pretrial'?'Досудебное · выполнение '+dt(a.pretrial_on):'Не указано',button('Настроить','mgSalaryContract',c.id)];
+ }));
+}
 function managementContent(){
  if(!can('admin','lead')||!S.management)return none('Доступ ограничен');
  const {month,start,end}=managementPeriod(),M=S.management,personnel=new Map(M.personnel.map(p=>[p.uid,p])),payroll=M.payroll.filter(p=>p.month===month),goals=M.goals.filter(g=>g.month===month),expenses=M.expenses.filter(p=>p.paid>=start&&p.paid<end);
@@ -584,8 +595,33 @@ function managementContent(){
  if(managementTab==='assistant')return head+assistantContent(month);
  if(['kpi','funnel','economics','cash'].includes(managementTab))return head+mgAnalyticsContent(start,end,month);
  if(managementTab==='summary')return head+sect('Показатели месяца',statsCards([['Сотрудники в кадровом учёте',M.personnel.filter(p=>p.employment==='Работает').length,'lime'],['Начислено к выплате',rub(payrollTotal),'mint'],['Осталось выплатить',rub(payrollTotal-paid),'sand'],['Достигнуто целей',reached+' / '+goals.length,'rose'],['Выполнено услуг',S.clients.filter(c=>c.completed_on>=start&&c.completed_on<end).length,'lime'],['Расчётный результат',rub(receipts-gross-expenseTotal),'mint']])+ '<p class="report-note">Расчётный результат = поступления − начисленный ФОТ до удержаний − внесённые расходы. Не бухгалтерская прибыль; не учитывает незаведённые расходы и взносы.</p>')+sect('Кадровые сроки',reminders)+sect('Цели месяца',goalCards||none('Цели пока не добавлены'));
- if(managementTab==='personnel')return head+sect('Кадровый учёт',table(['Сотрудник','Должность','Начало работы','Стаж','Оформление','Период договора','Статус','Условия','Действие'],S.users.map(u=>{const p=personnel.get(u.id),months=p?.started?Math.max(0,(Number(S.date.slice(0,4))-Number(p.started.slice(0,4)))*12+Number(S.date.slice(5,7))-Number(p.started.slice(5,7))-(S.date.slice(8)<p.started.slice(8)?1:0)):0;return [esc(u.name),esc(p?.position||'—'),dt(p?.started),p?.started?Math.floor(months/12)+' г. '+months%12+' мес.':'—',esc(p?.engagement||'Не заполнено'),p?dt(p.contract_start)+' — '+dt(p.contract_end):'—',esc(p?.employment||'—'),p?rub(p.base)+' + '+p.rate/100+'%':'—',button(p?'Изменить':'Заполнить','mgPersonnel',u.id)]})))+sect('Сроки договоров и испытаний',reminders);
- if(managementTab==='payroll')return head+sect('Фонд оплаты труда',statsCards([['Начислено до удержаний',rub(gross),'lime'],['К выплате после удержаний',rub(payrollTotal),'mint'],['Выплачено',rub(paid),'sand'],['Остаток к выплате',rub(payrollTotal-paid),'rose']])+'<p class="report-note">Процент считается от фактических поступлений по текущим ответственным за клиентов на момент сохранения. Оклад, премии и удержания задаются вручную; это внутренний расчёт, не налоговая ведомость.</p>'+button('Скачать ведомость Excel','mgExport','','primary')+table(['Сотрудник','Оклад','Процент','База поступлений','Премии','Удержания','К выплате','Выплачено','Остаток','Статус','Действие'],S.users.filter(u=>u.active||payroll.some(p=>p.uid===u.id)).map(u=>{const p=payroll.find(p=>p.uid===u.id),v=payrollPaid(u.id,month);return [esc(u.name),p?rub(p.base):'—',p?p.rate/100+'%':'—',p?rub(p.receipts):'—',p?rub(p.bonus):'—',p?rub(p.deduction):'—',p?rub(p.net):'—',rub(v),p?rub(p.net-v):'—',p?(p.confirmed?'Подтверждено':'Черновик'):'Не рассчитано',`<div class="actions">${p?.confirmed?button('Корректировать','mgPayrollReopen',u.id):button(p?'Изменить':'Рассчитать','mgPayroll',u.id)}${p&&p.net>v?button('Выплата','mgPayment',u.id,'primary'):''}</div>`]})))+sect('История выплат за расчётный месяц',table(['Дата выплаты','Сотрудник','Тип','Сумма','Комментарий'],M.payments.filter(p=>p.month===month).map(p=>[dt(p.paid),esc(uname(p.uid)),esc(p.kind),rub(p.cents),esc(p.note)])));
+ if(managementTab==='personnel')return head+sect('Кадровый учёт',table(['Сотрудник','Должность','Начало работы','Стаж','Оформление','Период договора','Статус','Условия','Действие'],S.users.map(u=>{const p=personnel.get(u.id),months=p?.started?Math.max(0,(Number(S.date.slice(0,4))-Number(p.started.slice(0,4)))*12+Number(S.date.slice(5,7))-Number(p.started.slice(5,7))-(S.date.slice(8)<p.started.slice(8)?1:0)):0;return [esc(u.name),esc(p?.position||'—'),dt(p?.started),p?.started?Math.floor(months/12)+' г. '+months%12+' мес.':'—',esc(p?.engagement||'Не заполнено'),p?dt(p.contract_start)+' — '+dt(p.contract_end):'—',esc(p?.employment||'—'),p?(p.pay_scheme&&p.pay_scheme!=='manual'?esc(salarySchemes[p.pay_scheme]):rub(p.base)+' + '+p.rate/100+'%'):'—',button(p?'Изменить':'Заполнить','mgPersonnel',u.id)]})))+sect('Сроки договоров и испытаний',reminders);
+ if(managementTab==='motivation')return head+sect('Правила мотивации',table(['Должность','Оклад','Премиальная часть'],[
+ ['МП',rub(5000000),'10% до 600 000 ₽; 11% от 600 000 ₽; 12% от 1 млн ₽ до 1,4 млн ₽ включительно; 13% свыше 1,4 млн ₽. От всей суммы фактических поступлений.'],
+ ['Колл-менеджер','Не задан','1 000 ₽ до 40 000 ₽; 2 000 ₽ от 40 000 до 80 000 ₽ включительно; 2 500 ₽ свыше 80 000 ₽. За подписанный договор.'],
+ ['Юрист',rub(6000000),'Судебное дело: 10% за взятие и 10% за результат. Досудебное: один раз 10% за выполненную работу.']
+ ])+'<p class="report-note">Назначьте схему в кадровой карточке сотрудника. Премии за договор и юридические этапы начисляются только после указания сотрудника и дат. Сумма договора берётся из действующего графика; подтверждённая ведомость фиксирует расчёт.</p>')+
+ sect('Распределение договоров и юридических этапов',`<label>Поиск по клиенту или договору<input id="salarySearch" placeholder="Начните вводить имя клиента"></label><p class="report-note">Все договоры, в том числе заключённые ранее. Для колл-менеджера и юриста без назначения премия не начисляется.</p><div id="salaryContractsTable">${salaryContractsTable('')}</div>`);
+ if(managementTab==='payroll'){
+  const views=S.users.filter(u=>u.active||payroll.some(p=>p.uid===u.id)).map(u=>{
+   const saved=payroll.find(p=>p.uid===u.id),preview=salaryPreview(S,u.id,month),paid=payrollPaid(u.id,month);
+   const live=preview?.eligible&&!saved?.confirmed;
+   const auto=live?preview.autoBonus:saved?.scheme&&saved.scheme!=='manual'?saved.auto_bonus:saved?Math.round(saved.receipts*saved.rate/10000):null;
+   const base=live?preview.base:saved?.base??null,bonus=saved?.bonus||0,deduction=saved?.deduction||0,net=live?base+auto+bonus-deduction:saved?.net??null;
+   return {u,saved,preview,paid,live,auto,base,bonus,deduction,net,rate:live?preview.rate:saved?.rate,receipts:live?preview.receipts:saved?.receipts};
+  });
+  const calculated=views.filter(v=>v.net!==null),totalNet=calculated.reduce((n,v)=>n+v.net,0),totalGross=calculated.reduce((n,v)=>n+v.net+v.deduction,0);
+  return head+sect('Фонд оплаты труда · автоматический расчёт',statsCards([['Расчётное начисление',rub(totalGross),'lime'],['Расчёт к выплате',rub(totalNet),'mint'],['Выплачено',rub(paid),'sand'],['Остаток к выплате',rub(totalNet-paid),'rose']])+
+   '<p class="report-note">Неподтверждённые суммы пересчитываются по данным CRM. Для выплаты сохраните черновик. Подтверждённые начисления не меняются. Оклады указаны за полный месяц; НДФЛ, взносы и неполное рабочее время автоматически не рассчитываются.</p>'+
+   '<div class="actions">'+button('Рассчитать и сохранить черновики','mgPayrollAuto','','primary')+button('Скачать сохранённую ведомость Excel','mgExport')+button('Правила и договоры','mgTab','motivation')+'</div>'+
+   table(['Сотрудник / схема','Оклад','Ставка МП','Приход ДС','Автопремия','Доплаты','Удержания','К выплате','Выплачено','Остаток','Статус','Действие'],views.map(v=>{
+    const {u,saved,preview,live,net}=v,scheme=saved?.confirmed?saved.scheme:preview?.scheme||saved?.scheme||'manual';
+    const warnings=live?preview.warnings:preview&&!preview.eligible?preview.warnings:[];
+    return [esc(u.name)+'<small class="muted"> · '+esc(salarySchemes[scheme]||'Индивидуальная')+'</small>',v.base===null?'—':rub(v.base),v.rate&&scheme==='mp'?v.rate/100+'%':scheme==='manual'&&v.rate?v.rate/100+'%':'—',v.receipts!=null&&(scheme==='mp'||scheme==='manual')?rub(v.receipts):'—',v.auto===null?'—':rub(v.auto),rub(v.bonus),rub(v.deduction),net===null?'—':rub(net),rub(v.paid),net===null?'—':rub(net-v.paid),saved?.confirmed?'Подтверждено':live?(saved?'Авторасчёт · черновик':'Предварительно'):(saved?'Черновик':'Не рассчитано'),
+     '<div class="actions">'+(saved?.confirmed?button('Корректировать','mgPayrollReopen',u.id):button(saved?'Изменить':'Рассчитать','mgPayroll',u.id))+(saved&&saved.net>v.paid&&(!live||saved.net===net)?button('Выплата','mgPayment',u.id,'primary'):'')+'</div>'+warnings.map(w=>'<small class="report-note">'+esc(w)+'</small>').join('')];
+   })))+sect('История выплат за расчётный месяц',table(['Дата выплаты','Сотрудник','Тип','Сумма','Комментарий'],M.payments.filter(p=>p.month===month).map(p=>[dt(p.paid),esc(uname(p.uid)),esc(p.kind),rub(p.cents),esc(p.note)])));
+ }
+
  if(managementTab==='goals')return head+`<section><div class="line"><h2>Цели и планы месяца</h2>${button('+ Цель','mgGoal','','primary')}</div><div class="mg-goals">${goalCards||none('Добавьте первую цель')}</div></section>`;
  if(managementTab==='expenses')return head+sect('Управленческие расходы',statsCards([['Поступления',rub(receipts),'mint'],['ФОТ до удержаний',rub(gross),'sand'],['Прочие расходы',rub(expenseTotal),'rose'],['Расчётный результат',rub(receipts-gross-expenseTotal),'lime']])+button('+ Расход','mgExpense','','primary')+table(['Дата','Категория','Сумма','Комментарий'],expenses.map(e=>[dt(e.paid),esc(e.category),rub(e.cents),esc(e.note)])));
  return head+mgAnalyticsContent(start,end,month)+sect('Контроль руководителя',managerControl())+sect('Кадровые сроки',reminders);
@@ -749,13 +785,29 @@ if(act.startsWith('mg')){
  }else if(act==='mgCashObligation'){
   const o=M.obligations.find(x=>x.id===id);title=o?'Изменить обязательство':'Плановое обязательство';extra={op:'cashObligation',id:o?.id,revision:o?.revision};
   fields=field('Назначение','title','text',o?.title||'','maxlength="160"')+options('Категория','kind',['ФОТ','Аренда','Налоги и взносы','Прочее'].map(x=>[x,x]),o?.kind||'Прочее')+field('Сумма, ₽','amount','number',o?o.cents/100:'','min="0.01" step="0.01"')+field('Срок выплаты','due','date',o?.due||S.date)+`<label><input type="checkbox" name="settled" ${o?.settled?'checked':''}> Исполнено (учтено в денежном остатке)</label>`;
+ }else if(act==='mgPayrollAuto'){
+  title='Автоматический расчёт ФОТ';extra={op:'payrollAuto',month};
+  fields='<p>Сохранить или пересчитать черновики для всех сотрудников с настроенной мотивацией за '+esc(month)+'? Подтверждённые начисления, доплаты, удержания и выплаты сохранятся. Выплаты не производятся.</p>';
+ }else if(act==='mgSalaryContract'){
+  const c=S.contracts.find(c=>c.id===id);if(!c)return;
+  const a=(M.salaryContracts||[]).find(a=>a.contract===id);
+  const people=scheme=>[['','Не назначен'],...M.personnel.filter(p=>p.pay_scheme===scheme).map(p=>[p.uid,uname(p.uid)])];
+  title='Мотивация по договору · '+cname(c.client);extra={op:'salaryContract',contract:id,revision:a?.revision||0};
+  fields='<p>Дата договора: '+dt(c.signed_on)+' · сумма: '+rub(sum(S.dues.filter(d=>d.contract===id),'cents'))+'</p>'+options('МП (если не назначен — текущий ответственный)','mp_uid',people('mp'),a?.mp_uid||'',false)+options('Колл-менеджер','call_uid',people('call'),a?.call_uid||'',false)+options('Юрист','lawyer_uid',people('lawyer'),a?.lawyer_uid||'',false)+options('Тип дела','kind',[['','Не указано'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'',false)+optional('Судебное: дата взятия дела','accepted_on',a?.accepted_on)+optional('Судебное: дата результата','result_on',a?.result_on)+optional('Досудебное: дата выполнения работы','pretrial_on',a?.pretrial_on)+'<p class="report-note">Заполняйте только фактически подтверждённые этапы для выбранного типа дела.</p>';
  }else if(act==='mgPersonnel'){
   title='Кадровая карточка · '+uname(id);extra={op:'personnel',uid:id,revision:p?.revision||0};
-  fields=field('Должность','position','text',p?.position||'','maxlength="160"',false)+field('Дата начала работы','started','date',p?.started||S.date,'max="'+S.date+'"')+options('Тип оформления','engagement',['Трудовой договор','ГПХ','ИП','Самозанятый','Другое'].map(x=>[x,x]),p?.engagement||'Трудовой договор')+optional('Начало договора','contract_start',p?.contract_start)+optional('Окончание договора (для ГПХ обязательно)','contract_end',p?.contract_end)+optional('Окончание испытательного срока','probation_end',p?.probation_end)+options('Статус','employment',['Работает','Отсутствует','Уволен'].map(x=>[x,x]),p?.employment||'Работает')+num('Базовое вознаграждение, ₽','base',(p?.base||0)/100)+num('Процент от поступлений, %','rate',(p?.rate||0)/100,'0.01','100')+textArea('Ссылки на документы (закрытое хранилище)','docs',p?.docs)+textArea('Конфиденциальные заметки','notes',p?.notes);
+  fields=field('Должность','position','text',p?.position||'','maxlength="160"',false)+field('Дата начала работы','started','date',p?.started||S.date,'max="'+S.date+'"')+options('Тип оформления','engagement',['Трудовой договор','ГПХ','ИП','Самозанятый','Другое'].map(x=>[x,x]),p?.engagement||'Трудовой договор')+optional('Начало договора','contract_start',p?.contract_start)+optional('Окончание договора (для ГПХ обязательно)','contract_end',p?.contract_end)+optional('Окончание испытательного срока','probation_end',p?.probation_end)+options('Статус','employment',['Работает','Отсутствует','Уволен'].map(x=>[x,x]),p?.employment||'Работает')+options('Схема мотивации','pay_scheme',Object.entries(salarySchemes),p?.pay_scheme||'manual')+num('Базовое вознаграждение, ₽ (индивидуальная схема)','base',(p?.base||0)/100)+num('Процент от поступлений, % (индивидуальная схема)','rate',(p?.rate||0)/100,'0.01','100')+textArea('Ссылки на документы (закрытое хранилище)','docs',p?.docs)+textArea('Конфиденциальные заметки','notes',p?.notes);
  }else if(act==='mgPayroll'){
   title='Начисление · '+uname(id);extra={op:'payroll',uid:id,month,revision:pay?.revision||0};
-  const receipts=financePeriod(financeScope(S,id),month+'-01',end).received;
-  fields='<p class="report-note">Фактические поступления за месяц: <b>'+rub(receipts)+'</b></p>'+num('Оклад / базовое вознаграждение, ₽','base',(pay?.base??p?.base??0)/100)+num('Процент от поступлений, %','rate',(pay?.rate??p?.rate??0)/100,'0.01','100')+num('Премии и доплаты, ₽','bonus',(pay?.bonus||0)/100)+num('Удержания, ₽ (вручную)','deduction',(pay?.deduction||0)/100)+textArea('Примечание','note',pay?.note)+'<label><input type="checkbox" name="confirmed"> Подтвердить расчёт</label>';
+  const preview=salaryPreview(S,id,month);
+  if(preview){
+   if(!preview.eligible){toast(preview.warnings.join(' '));return}
+   fields='<p><b>'+esc(salarySchemes[preview.scheme])+' · '+esc(month)+'</b></p>'+statsCards([['Оклад',rub(preview.base),'lime'],['Автопремия',rub(preview.autoBonus),'mint'],['До корректировок',rub(preview.gross),'sand']])+preview.warnings.map(w=>'<p class="report-note">'+esc(w)+'</p>').join('')+table(['Договор / клиент','Основание','Дата','База','Премия'],preview.items.map(item=>[esc(cname(S.contracts.find(c=>c.id===item.contract)?.client)),esc(item.label),dt(item.date),rub(item.basis),rub(item.cents)]),'Нет начисленных премиальных событий за период')+num('Дополнительные премии, ₽','bonus',(pay?.bonus||0)/100)+num('Удержания / корректировки, ₽','deduction',(pay?.deduction||0)/100)+textArea('Примечание','note',pay?.note)+'<label><input type="checkbox" name="confirmed"> Подтвердить расчёт</label>';
+  }else{
+   const receipts=financePeriod(financeScope(S,id),month+'-01',end).received;
+   fields='<p class="report-note">Индивидуальная схема. Фактические поступления за месяц: <b>'+rub(receipts)+'</b></p>'+num('Оклад / базовое вознаграждение, ₽','base',(pay?.base??p?.base??0)/100)+num('Процент от поступлений, %','rate',(pay?.rate??p?.rate??0)/100,'0.01','100')+num('Премии и доплаты, ₽','bonus',(pay?.bonus||0)/100)+num('Удержания, ₽ (вручную)','deduction',(pay?.deduction||0)/100)+textArea('Примечание','note',pay?.note)+'<label><input type="checkbox" name="confirmed"> Подтвердить расчёт</label>';
+  }
+
  }else if(act==='mgPayrollReopen'){
   if(!pay)return;title='Открыть начисление для корректировки';extra={op:'payrollReopen',uid:id,month,revision:pay.revision};fields='<p>Выплаты сохранятся. После корректировки необходимо повторно подтвердить начисление.</p>';
  }else if(act==='mgPayment'){
@@ -1008,8 +1060,8 @@ root.onclick=async e=>{
     if(!can('admin','lead'))return;
     const {month}=managementPeriod(),M=(await api('state')).management;
     if(!M)throw Error('Доступ ограничен');
-    const rows=M.payroll.filter(p=>p.month===month).map(p=>{const paid=sum(M.payments.filter(v=>v.uid===p.uid&&v.month===month),'cents');return [uname(p.uid),p.base/100,p.rate/100,p.receipts/100,p.bonus/100,p.deduction/100,p.net/100,paid/100,(p.net-paid)/100,p.confirmed?'Подтверждено':'Черновик']});
-    const blob=reportWorkbook([{name:'Ведомость ФОТ',widths:[30,20,15,20,20,20,20,20,20,24],header:0,rows:[['Сотрудник','Оклад, ₽','Процент','Поступления, ₽','Премия, ₽','Удержания, ₽','К выплате, ₽','Выплачено, ₽','Остаток, ₽','Статус'],...rows]},{name:'Выплаты',widths:[30,18,20,20,45],header:0,rows:[['Сотрудник','Дата','Тип','Сумма, ₽','Комментарий'],...M.payments.filter(p=>p.month===month).map(p=>[uname(p.uid),dt(p.paid),p.kind,p.cents/100,p.note])]}]);
+    const rows=M.payroll.filter(p=>p.month===month).map(p=>{const paid=sum(M.payments.filter(v=>v.uid===p.uid&&v.month===month),'cents');return [uname(p.uid),salarySchemes[p.scheme]||'Индивидуальная',p.base/100,p.rate/100,p.receipts/100,(p.scheme&&p.scheme!=='manual'?p.auto_bonus:Math.round(p.receipts*p.rate/10000))/100,p.bonus/100,p.deduction/100,p.net/100,paid/100,(p.net-paid)/100,p.confirmed?'Подтверждено':'Черновик']});
+    const blob=reportWorkbook([{name:'Ведомость ФОТ',widths:[30,24,20,15,20,20,20,20,20,20,20,24],header:0,rows:[['Сотрудник','Схема','Оклад, ₽','Процент','Поступления, ₽','Автопремия, ₽','Доплаты, ₽','Удержания, ₽','К выплате, ₽','Выплачено, ₽','Остаток, ₽','Статус'],...rows]},{name:'Выплаты',widths:[30,18,20,20,45],header:0,rows:[['Сотрудник','Дата','Тип','Сумма, ₽','Комментарий'],...M.payments.filter(p=>p.month===month).map(p=>[uname(p.uid),dt(p.paid),p.kind,p.cents/100,p.note])]}]);
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='ФОТ-'+month+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
    }
    case 'reportMode':reportMode=b.dataset.id;draw('metrics');return;
@@ -1027,7 +1079,7 @@ root.onclick=async e=>{
   }
  }catch(x){toast(x.message)}
 };
-root.oninput=e=>{if(e.target.id==='search'){search=e.target.value;renderClientRows()}};
+root.oninput=e=>{if(e.target.id==='search'){search=e.target.value;renderClientRows()}if(e.target.id==='salarySearch'&&$('#salaryContractsTable'))$('#salaryContractsTable').innerHTML=salaryContractsTable(e.target.value)};
 function updateMonthFilter(id){
  draw('filters');
  document.getElementById(id)?.focus({preventScroll:true});

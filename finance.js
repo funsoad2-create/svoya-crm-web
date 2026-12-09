@@ -257,3 +257,49 @@ export function assistantDialogue(text,selected,today,last=null,selectedTopic='s
  }
  return {topic:query.topic,month,period};
 }
+
+// Motivation is calculated in integer kopecks, never from promised receipts.
+export const salarySchemes={manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист'};
+export function salaryPreview(data,uid,month){
+ const M=data.management||{},p=(M.personnel||[]).find(x=>x.uid===uid),scheme=p?.pay_scheme||'manual';
+ if(scheme==='manual'||!p)return null;
+ const from=month+'-01',d=new Date(from+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);const to=d.toISOString().slice(0,10);
+ const inside=date=>!!date&&date>=from&&date<to&&date<=data.date&&date>=p.started;
+ const base=scheme==='mp'?5000000:scheme==='lawyer'?6000000:0;
+ const warnings=[],items=[];let receipts=0,rate=0,autoBonus=0;
+ const contracts=new Map(data.contracts.map(c=>[c.id,c])),assignments=new Map((M.salaryContracts||[]).map(a=>[a.contract,a])),owners=new Map(data.clients.map(c=>[c.id,c.owner])),amounts=new Map();
+ for(const due of data.dues)amounts.set(due.contract,(amounts.get(due.contract)||0)+due.cents);
+ if(from>data.date||p.started>=to||p.employment==='Уволен')return {scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,items,warnings:['Нет подтверждённого периода работы для автоматического расчёта.']};
+ if(p.started>from)warnings.push('Неполный месяц: оклад указан полностью; при необходимости скорректируйте начисление вручную.');
+ if(p.employment!=='Работает')warnings.push('Проверьте рабочий статус и отработанное время.');
+ if(scheme==='mp'){
+  let fallback=0;const byContract=new Map();
+  for(const pay of data.payments){
+   if(!inside(pay.paid)||pay.voided)continue;
+   const contract=contracts.get(pay.contract);if(!contract)continue;
+   const assignment=assignments.get(contract.id),owner=assignment?.mp_uid||owners.get(contract.client);
+   if(owner!==uid)continue;
+   if(!assignment?.mp_uid)fallback++;
+   receipts+=pay.cents;byContract.set(contract.id,(byContract.get(contract.id)||0)+pay.cents);
+  }
+  rate=receipts<60000000?1000:receipts<100000000?1100:receipts<=140000000?1200:1300;
+  autoBonus=Math.round(receipts*rate/10000);
+  let running=0,allocated=0;
+  for(const [contract,cents] of [...byContract].sort((a,b)=>a[0]-b[0])){running+=cents;const next=Math.round(running*rate/10000);items.push({contract,label:'Приход ДС',basis:cents,cents:next-allocated});allocated=next;}
+  if(fallback)warnings.push('Часть оплат отнесена по текущему ответственному клиента: '+fallback+' платежей. Проверьте закрепление МП по договорам.');
+ }else{
+  for(const a of M.salaryContracts||[]){
+   const c=contracts.get(a.contract);if(!c)continue;
+   const basis=amounts.get(c.id)||0;if(!basis)continue;
+   const add=(date,label,cents)=>{if(inside(date)){autoBonus+=cents;items.push({contract:c.id,date,label,basis,cents});}};
+   if(scheme==='call'&&a.call_uid===uid)add(c.signed_on,'Заключённый договор',basis<4000000?100000:basis<=8000000?200000:250000);
+   if(scheme==='lawyer'&&a.lawyer_uid===uid){
+    const bonus=Math.round(basis*.1);
+    if(a.kind==='court'){add(a.accepted_on,'Взятие судебного дела',bonus);add(a.result_on,'Результат судебного дела',bonus);}
+    if(a.kind==='pretrial')add(a.pretrial_on,'Досудебная работа выполнена',bonus);
+   }
+  }
+  if(scheme==='call')warnings.push('Оклад колл-менеджера не задан: учитывается только премия.');
+ }
+ return {scheme,eligible:true,base,receipts,rate,autoBonus,items,warnings,gross:base+autoBonus};
+}
