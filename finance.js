@@ -144,10 +144,11 @@ export function managementAnalytics(data,start,end){
  const signed=cohort.filter(c=>contractIds.has(c.id)),paid=signed.filter(c=>paidIds.has(c.id)),completed=cohort.filter(c=>asOf(c.completed_on));
  const converted=consulted.filter(c=>contractIds.has(c.id)&&data.contracts.some(k=>k.client===c.id&&asOf(k.signed_on)&&k.signed_on>=c.consulted_on)).length;
  const group=(rows,key)=>Object.entries(rows.reduce((a,r)=>{const k=key(r);a[k]=(a[k]||0)+1;return a},Object.create(null))).sort((a,b)=>b[1]-a[1]);
+ const payrollViews=new Map(payrollView(data,month).map(v=>[v.u.id,v]));
  const employees=data.users.filter(u=>u.active||data.clients.some(c=>c.owner===u.id)||M.payroll.some(p=>p.uid===u.id&&p.month===month)).map(u=>{
-  const scope=financeScope(data,u.id),m=overviewNumbers(scope,{start,end}),p=M.payroll.find(p=>p.uid===u.id&&p.month===month),k=M.kpi.find(k=>k.uid===u.id&&k.month===month);
+  const scope=financeScope(data,u.id),m=overviewNumbers(scope,{start,end}),p=M.payroll.find(p=>p.uid===u.id&&p.month===month),k=M.kpi.find(k=>k.uid===u.id&&k.month===month),payView=payrollViews.get(u.id);
   const clients=scope.clients,cons=clients.filter(c=>within(c.consulted_on)).length,services=clients.filter(c=>within(c.completed_on)).length;
-  return {id:u.id,name:u.name,receipts:m.received,contracts:m.contractCount,consultations:cons,services,average:m.averageDeal,overdue:m.overdue,base:p?p.net+p.deduction:null,confirmed:!!p?.confirmed,kpi:k||null,expenses:0};
+  return {id:u.id,name:u.name,receipts:m.received,contracts:m.contractCount,consultations:cons,services,average:m.averageDeal,overdue:m.overdue,base:payView?.net!=null?payView.net+payView.deduction:null,confirmed:!!p?.confirmed,kpi:k||null,expenses:0};
  });
  const expense=total(M.expenses.filter(e=>within(e.paid)),'cents'),income=employees.reduce((n,e)=>n+e.receipts,0);
  if(income>0){
@@ -259,9 +260,20 @@ export function assistantDialogue(text,selected,today,last=null,selectedTopic='s
 }
 
 // Motivation is calculated in integer kopecks, never from promised receipts.
-export const salarySchemes={manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист'};
+export const salarySchemes={auto:'По должности',manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист'};
+export function inferredSalaryScheme(p){
+ if(!p)return 'manual';
+ const explicit=p.pay_scheme||'manual';
+ if(['mp','call','lawyer'].includes(explicit))return explicit;
+ if(explicit!=='auto')return 'manual';
+ const title=String(p.position||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+ if(['мп','менеджер по продажам','менеджер продаж'].includes(title))return 'mp';
+ if(['колл-менеджер','колл менеджер','call-менеджер','call менеджер','менеджер колл-центра'].includes(title))return 'call';
+ if(['юрист','юрисконсульт','судебный юрист'].includes(title))return 'lawyer';
+ return 'manual';
+}
 export function salaryPreview(data,uid,month){
- const M=data.management||{},p=(M.personnel||[]).find(x=>x.uid===uid),scheme=p?.pay_scheme||'manual';
+ const M=data.management||{},p=(M.personnel||[]).find(x=>x.uid===uid),scheme=inferredSalaryScheme(p);
  if(scheme==='manual'||!p)return null;
  const from=month+'-01',d=new Date(from+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);const to=d.toISOString().slice(0,10);
  const inside=date=>!!date&&date>=from&&date<to&&date<=data.date&&date>=p.started;
@@ -302,4 +314,58 @@ export function salaryPreview(data,uid,month){
   if(scheme==='call')warnings.push('Оклад колл-менеджера не задан: учитывается только премия.');
  }
  return {scheme,eligible:true,base,receipts,rate,autoBonus,items,warnings,gross:base+autoBonus};
+}
+
+
+// All dashboard, export and liquidity totals use the same live payroll source.
+export function payrollView(data,month){
+ const M=data.management||{},saved=(M.payroll||[]).filter(p=>p.month===month),views=[];
+ for(const u of data.users.filter(u=>u.active||saved.some(p=>p.uid===u.id))){
+  const p=saved.find(p=>p.uid===u.id),preview=salaryPreview(data,u.id,month),paid=(M.payments||[]).filter(v=>v.uid===u.id&&v.month===month).reduce((n,v)=>n+v.cents,0);
+  const live=!!(preview?.eligible&&!p?.confirmed),auto=live?preview.autoBonus:p?(p.scheme&&p.scheme!=='manual'?p.auto_bonus:Math.round(p.receipts*p.rate/10000)):null;
+  const base=live?preview.base:p?.base??null,bonus=p?.bonus||0,deduction=p?.deduction||0,net=live?base+auto+bonus-deduction:p?.net??null;
+  views.push({u,saved:p,preview,paid,live,auto,base,bonus,deduction,net,rate:live?preview.rate:p?.rate,receipts:live?preview.receipts:p?.receipts,scheme:p?.confirmed?p.scheme:preview?.scheme||p?.scheme||'manual'});
+ }
+ return views;
+}
+export function productEconomics(data,start,end){
+ const M=data.management||{},products=new Map((M.products||[]).map(p=>[p.id,p])),links=new Map((M.contractProducts||[]).map(a=>[a.contract,a])),assignments=new Map((M.salaryContracts||[]).map(a=>[a.contract,a]));
+ const sums=new Map(),paid=new Map(),periodPaid=new Map(),owners=new Map(data.clients.map(c=>[c.id,c.owner]));
+ for(const d of data.dues)sums.set(d.contract,(sums.get(d.contract)||0)+d.cents);
+ for(const p of data.payments)if(!p.voided&&p.paid<=data.date){
+  paid.set(p.contract,(paid.get(p.contract)||0)+p.cents);
+  if(p.paid>=start&&p.paid<end)periodPaid.set(p.contract,(periodPaid.get(p.contract)||0)+p.cents);
+ }
+ const rows=[];
+ for(const c of data.contracts.filter(c=>c.signed_on&&c.signed_on>=start&&c.signed_on<end&&c.signed_on<=data.date)){
+  const a=links.get(c.id),product=products.get(a?.product),salary=assignments.get(c.id),revenue=sums.get(c.id)||0,received=paid.get(c.id)||0;
+  const cost=a?.cost_cents??product?.cost_cents??null,kind=salary?.kind||product?.kind||'';
+  const directMargin=cost===null||revenue<=0?null:revenue-cost;
+  // Scenario for full collection, including all three motivation roles. Not recognized expenses.
+  const callBonus=revenue<4000000?100000:revenue<=8000000?200000:250000;
+  const lawyerBonus=kind==='court'?Math.round(revenue*.1)*2:kind==='pretrial'?Math.round(revenue*.1):null;
+  const estimateLow=directMargin===null||lawyerBonus===null?null:directMargin-Math.round(revenue*.13)-callBonus-lawyerBonus;
+  const estimateHigh=directMargin===null||lawyerBonus===null?null:directMargin-Math.round(revenue*.10)-callBonus-lawyerBonus;
+  rows.push({contract:c.id,client:c.client,product:product?.id??null,name:product?.name||'Не классифицировано',kind,revenue,received,periodReceived:periodPaid.get(c.id)||0,balance:Math.max(0,revenue-received),cost,directMargin,marginPercent:directMargin===null?null:directMargin/revenue*100,estimateLow,estimateHigh,costEstimated:a?.cost_cents==null&&cost!==null,mp:salary?.mp_uid||owners.get(c.client)||null});
+ }
+ const groups=new Map();
+ for(const r of rows){
+  const key=r.product??0,g=groups.get(key)||{name:r.name,count:0,revenue:0,received:0,balance:0,coveredRevenue:0,knownCost:0,margin:0,known:0,scenarioKnown:0,scenarioRevenue:0,estimateLow:0,estimateHigh:0};
+  g.count++;g.revenue+=r.revenue;g.received+=r.received;g.balance+=r.balance;
+  if(r.directMargin!==null){g.known++;g.coveredRevenue+=r.revenue;g.knownCost+=r.cost;g.margin+=r.directMargin;}
+  if(r.estimateLow!==null){g.scenarioKnown++;g.scenarioRevenue+=r.revenue;g.estimateLow+=r.estimateLow;g.estimateHigh+=r.estimateHigh;}
+  groups.set(key,g);
+ }
+ const totals={count:0,revenue:0,received:0,balance:0,known:0,coveredRevenue:0,knownCost:0,margin:0,scenarioKnown:0,scenarioRevenue:0,estimateLow:0,estimateHigh:0};
+ for(const g of groups.values())for(const k of Object.keys(totals))totals[k]+=g[k];
+ return {rows,groups:[...groups.values()].sort((a,b)=>b.revenue-a.revenue),totals};
+}
+export function liquidityMetrics(data){
+ const c=cashForecast(data),M=data.management,month=data.date.slice(0,7),views=payrollView(data,month);
+ const currentRemaining=views.reduce((n,v)=>n+(v.net===null?0:Math.max(0,v.net-v.paid)),0);
+ const oldRemaining=(M.payroll||[]).filter(p=>p.month<month).reduce((n,p)=>n+Math.max(0,p.net-(M.payments||[]).filter(v=>v.uid===p.uid&&v.month===p.month).reduce((s,v)=>s+v.cents,0)),0);
+ const reserve=currentRemaining+oldRemaining;
+ // Do not add the entire payroll twice. This assumes entered payroll obligations cover the same payroll.
+ const unplannedPayroll=Math.max(0,reserve-c.plannedPayroll),obligations=c.outgoing+unplannedPayroll,opening=c.opening,available=opening===null?null:opening+c.expected;
+ return {opening,expected:c.expected,scheduled:c.outgoing,plannedPayroll:c.plannedPayroll,reserve,unplannedPayroll,obligations,coverage:opening===null||!obligations?null:opening/obligations,forecastCoverage:available===null||!obligations?null:available/obligations,forecastEnd:available===null?null:available-obligations,stressEnd:opening===null?null:opening-obligations,overdue:c.overdue,undated:c.undated,firstGap:c.firstGap,unconfigured:views.filter(v=>v.net===null&&v.u.active).length};
 }
