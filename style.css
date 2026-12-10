@@ -719,3 +719,5 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .agent-compose{display:grid;gap:8px}.agent-compose input{width:100%}.agent-compose small{color:#405c4c}.agent-compose .actions{flex-wrap:wrap}
 
 .payroll-period{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:14px 0}.payroll-period label{display:flex;flex-direction:column;gap:5px;min-width:170px}.payroll-period small{padding-bottom:10px;color:var(--muted,#547063)}
+
+.legal-case-panel{margin:18px 0;padding:16px;border:1px solid #d5e0d1;border-radius:14px;background:#f3f7ef}.legal-case-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:12px 0}.legal-case-grid small,.legal-case-grid b{display:block}.legal-case-grid small{color:#547063;margin-bottom:4px}.legal-case-panel h3{margin:0}

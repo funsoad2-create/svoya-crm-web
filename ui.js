@@ -1,11 +1,11 @@
-import {request} from './connection.js?v=payroll30';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics} from './finance.js?v=payroll30';
+import {request} from './connection.js?v=legal31';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics} from './finance.js?v=legal31';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
 let managementTab='summary',managementMonth='',cashScenario='expected',agentHistory=[],agentBusy=false,agentTopic='summary';
 let S,info,search='',status='',onlyMine=false,clientMonth=null,clientOwner='',clientLabel='',clientDebt='',debtOwner='',debtMonth='',debtClient='',reportMode='month',reportDate='',activeContract=0,busy=false,loading=false;
-let homePeriod='',homeScope='',homeDate='',reportOwner='',clientContract='',clientLinks='',clientSort='',debtKind='',debtMin='',paymentOwner='',paymentMonth='',paymentClient='',noticesOpen=false,overviewDraft;
+let homePeriod='',homeScope='',homeDate='',reportOwner='',clientContract='',clientLinks='',clientSort='',legalFilter='',debtKind='',debtMin='',paymentOwner='',paymentMonth='',paymentClient='',noticesOpen=false,overviewDraft;
 let chartMonth='',calendarMonth='',calendarDay='',dragWidget=null,plannerMonth='',plannerDay='',plannerOwner='',plannerKind='all';
 const esc=v=>String(v??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[k]));
 const rub=n=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}).format(n/100);
@@ -480,6 +480,26 @@ function schedule(rows,compact=false){
   return compact?data:[`${link(d.client)}`,...data];
  }));
 }
+function legalCase(c){
+ const a=(S.legalCases||S.management?.salaryContracts||[]).find(a=>a.contract===c.id);
+ const completed=a?.kind==='court'?a.result_on:a?.kind==='pretrial'?a.pretrial_on:null;
+ return {a,completed:completed||null,status:completed?'done':a?.lawyer_uid?'progress':'unassigned'};
+}
+function legalClientStatus(id){
+ const contracts=S.contracts.filter(c=>c.client===id),cases=contracts.map(legalCase),done=cases.filter(x=>x.completed).length;
+ return {status:!contracts.length?'none':done===contracts.length?'done':done?'partial':cases.some(x=>x.status==='progress')?'progress':'unassigned',done,count:contracts.length};
+}
+function legalClientBadge(id){
+ const l=legalClientStatus(id),labels={none:'—',done:'Дело выполнено',partial:'Частично выполнено',progress:'В работе',unassigned:'Юрист не назначен'};
+ return l.status==='none'?'—':'<span class="pill '+(l.status==='done'?'service-completed':'')+'">'+labels[l.status]+'</span>'+(l.count>1?'<small class="muted" style="display:block">'+l.done+' / '+l.count+' договоров</small>':'');
+}
+function legalCasePanel(c){
+ const {a,completed,status}=legalCase(c),kind=a?.kind==='court'?'Судебное':a?.kind==='pretrial'?'Досудебное':'Не указан';
+ return '<div class="legal-case-panel"><div class="line"><h3>Работа юриста</h3><span class="pill '+(completed?'service-completed':'')+'">'+(completed?'Дело выполнено':status==='progress'?'В работе':'Не назначено')+'</span></div>'+
+ '<div class="legal-case-grid"><div><small>Юрист</small><b>'+esc(a?.lawyer_uid?uname(a.lawyer_uid):'Не назначен')+'</b></div><div><small>Тип дела</small><b>'+kind+'</b></div><div><small>'+(a?.kind==='court'?'Взято в работу':'Дата выполнения')+'</small><b>'+dt(a?.kind==='court'?a?.accepted_on:a?.pretrial_on)+'</b></div><div><small>Результат / завершение</small><b>'+dt(completed)+'</b></div></div>'+
+ (can('admin','lead')?button(completed?'Изменить этапы':'Отметить работу юриста','mgLegalCase',c.id,'primary'):'')+
+ '<p class="report-note">Этапы относятся к выбранному договору и не закрывают задолженность клиента.</p></div>';
+}
 function contractsBlock(id){
  const contracts=S.contracts.filter(c=>c.client===id);
  const selected=contracts.find(c=>c.id===activeContract)||contracts[0];
@@ -487,7 +507,7 @@ function contractsBlock(id){
  const dues=S.dues.filter(d=>d.contract===selected.id);
  const chips=contracts.map(c=>button('Договор от '+dt(c.signed_on)+' · '+rub(sum(S.dues.filter(d=>d.contract===c.id),'cents')),'showContract',c.id,c.id===selected.id?'active':'ghost')).join('');
  const total=sum(dues,'cents'),balance=sum(dues,'balance');
- return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить сумму и график','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
+ return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить сумму и график','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}${legalCasePanel(selected)}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
 }
 function debtContent(){
  const floor=Number(debtMin)*100,near=shiftDays(S.date,3);
@@ -688,6 +708,7 @@ function clientContent(){
  ${selectFilter('clientOwner','Ответственный',usersFilter(),clientOwner)}
  ${selectFilter('clientLabel','Ярлык',[['','Все ярлыки'],...Object.entries(S.clientLabels),['none','Без ярлыка']],clientLabel)}
  ${selectFilter('clientDebt','Платежи',[['','Любые'],['due','Есть остаток'],['late','Есть просрочка'],['soon','Сегодня и ближайшие 3 дня'],['undated','Долг без срока'],['clear','Без задолженности']],clientDebt)}
+ ${selectFilter('legalFilter','Работа юриста',[['','Все дела'],['done','Дело выполнено'],['partial','Частично выполнено'],['progress','В работе'],['unassigned','Юрист не назначен'],['none','Без договора']],legalFilter)}
  ${selectFilter('clientContract','Договоры',[['','Любые'],['yes','Есть договор'],['no','Без договора']],clientContract)}
  ${selectFilter('clientLinks','Ссылки',[['','Все Клиенты'],['yes','Есть ссылки'],['no','Без ссылок']],clientLinks)}
 `,` ${selectFilter('clientSort','Сортировка',[['','По дате или имени'],['latest','Сначала новые'],['name','По имени'],['balance','Сначала с большим долгом']],clientSort)}`,'clearClients')}<div id="clientRows">${clientRows()}</div></section>`;
@@ -702,16 +723,16 @@ function clientRows(){
   const paymentMatch=clientDebt==='due'?debt.balance:clientDebt==='late'?debt.late:clientDebt==='soon'?debt.soon:clientDebt==='undated'?debt.undated:clientDebt==='clear'?!debt.balance:true;
   return inSearch&&(!status||c.status===status)&&(q||!month||c.created_on?.slice(0,7)===month)
    &&(!clientOwner||String(c.owner)===clientOwner)&&(!clientLabel||(c.label||'none')===clientLabel)&&paymentMatch
-   &&(!clientContract||(nums.length?'yes':'no')===clientContract)&&(!clientLinks||(links.length?'yes':'no')===clientLinks);
+   &&(!legalFilter||legalClientStatus(c.id).status===legalFilter)&&(!clientContract||(nums.length?'yes':'no')===clientContract)&&(!clientLinks||(links.length?'yes':'no')===clientLinks);
  });
  if(clientSort==='balance')clients.sort((a,b)=>(debts.get(b.id)?.balance||0)-(debts.get(a.id)?.balance||0));
  else if(clientSort==='latest'||(!clientSort&&month))clients.sort((a,b)=>(b.created_on||'').localeCompare(a.created_on||'')||b.id-a.id);
  else if(clientSort==='name')clients.sort((a,b)=>a.name.localeCompare(b.name,'ru'));
  return `<p class="muted list-count" aria-live="polite">${q?'Поиск за все месяцы':month?esc(monthName(month)):'Все месяцы'} · Клиентов по фильтрам: ${clients.length}</p>`+table(
- ['Клиент','Контакт','Ответственный','Статус','Ярлык','Добавлен','Долг'],
+ ['Клиент','Контакт','Ответственный','Статус','Работа юриста','Ярлык','Добавлен','Долг'],
  clients.map(c=>{
   const debt=debts.get(c.id);
-  return [`<div class="client-identity"><div class="client-name">${link(c.id)}${debtBadge(debt)}</div></div>`,esc(contactText(c))||(c.links?.length?'Есть ссылки':'—'),esc(uname(c.owner)),esc(c.status),stage(c),dt(c.created_on),debt?.balance?rub(debt.balance):'—'];
+  return [`<div class="client-identity"><div class="client-name">${link(c.id)}${debtBadge(debt)}</div></div>`,esc(contactText(c))||(c.links?.length?'Есть ссылки':'—'),esc(uname(c.owner)),esc(c.status),legalClientBadge(c.id),stage(c),dt(c.created_on),debt?.balance?rub(debt.balance):'—'];
  }),
  'Клиентов по этим условиям нет');
 }
@@ -836,6 +857,13 @@ if(act.startsWith('mg')){
  }else if(act==='mgPayrollAuto'){
   title='Автоматический расчёт ФОТ';extra={op:'payrollAuto',month};
   fields='<p>Сохранить или пересчитать черновики для всех сотрудников с настроенной мотивацией за '+esc(month)+'? Подтверждённые начисления, доплаты, удержания и выплаты сохранятся. Выплаты не производятся.</p>';
+ }else if(act==='mgLegalCase'){
+  const c=S.contracts.find(c=>c.id===id);if(!c)return;
+  const a=legalCase(c).a,cl=S.clients.find(x=>x.id===c.client);
+  const people=S.users.filter(u=>salaryHasRole(S,u.id,S.date.slice(0,7),'lawyer'));
+  const selected=a?.lawyer_uid||(people.some(u=>u.id===cl?.owner)?cl.owner:'');
+  title='Работа юриста · '+cname(c.client);extra={op:'legalCase',contract:id,revision:a?.revision||0};
+  fields='<p>Договор от '+dt(c.signed_on)+' · '+rub(sum(S.dues.filter(d=>d.contract===id),'cents'))+'</p>'+options('Юрист','lawyer_uid',[['','Не назначен'],...people.map(u=>[u.id,u.name])],selected,false)+options('Тип дела','kind',[['','Не указан'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'',false)+optional('Судебное: дата взятия дела', 'accepted_on',a?.accepted_on)+optional('Судебное: дата достижения результата', 'result_on',a?.result_on)+optional('Досудебное: дата выполнения работы', 'pretrial_on',a?.pretrial_on)+'<p class="report-note">Дата результата или выполнения отмечает дело завершённым. Указывайте только подтверждённые этапы; премия рассчитывается автоматически за месяц фактического события. Суммы повторно вводить не нужно.</p>';
  }else if(act==='mgSalaryContract'){
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
   const a=(M.salaryContracts||[]).find(a=>a.contract===id);
@@ -1044,7 +1072,7 @@ root.onclick=async e=>{
    case 'calendarDay':calendarDay=b.dataset.date;draw('filters');return;
    case 'calendarShift':calendarMonth=shiftMonth(calendarMonth||S.date,id);calendarDay='';draw('filters');return;
    case 'calendarToday':calendarMonth=calendarDay='';draw('filters');return;
-   case 'currentMonth':clientMonth=null;search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';location.hash='clients';draw();return;
+   case 'currentMonth':clientMonth=null;search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort=legalFilter='';location.hash='clients';draw();return;
    case 'clientPeriod':clientMonth=b.dataset.id;draw('filters');return;
    case 'clientShift':clientMonth=shiftMonth(clientMonth||S.date,id).slice(0,7);draw('filters');return;
    case 'toggleFilters':{
@@ -1060,7 +1088,7 @@ root.onclick=async e=>{
    }
    case 'clearTasks':onlyMine=false;draw('filters');return;
    case 'clearReports':reportOwner=reportDate='';draw('metrics');return;
-   case 'clearClients':search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort='';draw('filters');return;
+   case 'clearClients':search=status=clientOwner=clientLabel=clientDebt=clientContract=clientLinks=clientSort=legalFilter='';draw('filters');return;
    case 'debtMenu':showDebtMenu(id);return;
    case 'clearDebt':debtOwner=debtMonth=debtClient=debtKind=debtMin='';draw('filters');return;
    case 'clearPayments':paymentOwner=paymentMonth=paymentClient='';draw('filters');return;
@@ -1152,6 +1180,7 @@ root.onchange=e=>{
   case 'clientContract':clientContract=value;break;
   case 'clientLinks':clientLinks=value;break;
   case 'clientSort':clientSort=value;break;
+  case 'legalFilter':legalFilter=value;break;
   case 'debtOwner':debtOwner=value;draw('filters');return;
   case 'debtClient':debtClient=value;draw('filters');return;
   case 'debtMonth':debtMonth=value;updateMonthFilter(id);return;
