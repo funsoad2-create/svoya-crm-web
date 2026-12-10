@@ -717,3 +717,5 @@ article,article>section,#clientRows,.table-frame{min-width:0}
 .agent-user small{display:block;color:#405c4c;margin-top:3px}.agent-answer{align-self:flex-start;background:#fff;max-width:min(100%,760px);color:#101010;border:1px solid #d5e3d3;padding:12px 14px;border-radius:3px 12px 12px 12px;overflow-wrap:anywhere}
 .agent-answer small{display:block;color:#387b58;font-weight:600;margin-bottom:8px}.agent-text{white-space:pre-wrap;line-height:1.55}.agent-advice{border-top:1px solid #d5e3d3;margin-top:12px;padding-top:12px}.agent-advice b{display:block;margin-bottom:8px;color:#285c45}
 .agent-compose{display:grid;gap:8px}.agent-compose input{width:100%}.agent-compose small{color:#405c4c}.agent-compose .actions{flex-wrap:wrap}
+
+.payroll-period{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:14px 0}.payroll-period label{display:flex;flex-direction:column;gap:5px;min-width:170px}.payroll-period small{padding-bottom:10px;color:var(--muted,#547063)}

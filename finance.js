@@ -260,11 +260,11 @@ export function assistantDialogue(text,selected,today,last=null,selectedTopic='s
 }
 
 // Motivation is calculated in integer kopecks, never from promised receipts.
-export const salarySchemes={auto:'По должности',manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист'};
+export const salarySchemes={auto:'По должности',manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист',mp_lawyer:'МП + Юрист'};
 export function inferredSalaryScheme(p){
  if(!p)return 'manual';
  const explicit=p.pay_scheme||'manual';
- if(['mp','call','lawyer'].includes(explicit))return explicit;
+ if(['mp','call','lawyer','mp_lawyer'].includes(explicit))return explicit;
  if(explicit!=='auto')return 'manual';
  const title=String(p.position||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
  if(['мп','менеджер по продажам','менеджер продаж'].includes(title))return 'mp';
@@ -272,18 +272,34 @@ export function inferredSalaryScheme(p){
  if(['юрист','юрисконсульт','судебный юрист'].includes(title))return 'lawyer';
  return 'manual';
 }
-export function salaryPreview(data,uid,month){
- const M=data.management||{},p=(M.personnel||[]).find(x=>x.uid===uid),scheme=inferredSalaryScheme(p);
+export function salaryProfile(data,uid,month){
+ const M=data.management||{},p=(M.personnel||[]).find(x=>x.uid===uid);
+ const role=(M.salaryRoles||[]).filter(r=>r.uid===uid&&r.month<=month).sort((a,b)=>b.month.localeCompare(a.month))[0];
+ if(!role)return p;
+ return {...p,uid,pay_scheme:role.scheme,role_month:role.month};
+}
+export function salaryHasRole(data,uid,month,role){
+ const scheme=inferredSalaryScheme(salaryProfile(data,uid,month));
+ return scheme===role||(scheme==='mp_lawyer'&&['mp','lawyer'].includes(role));
+}
+export function salaryPreview(data,uid,month,roleOverride=null){
+ const M=data.management||{},p=salaryProfile(data,uid,month),scheme=roleOverride||inferredSalaryScheme(p);
+ if(scheme==='mp_lawyer'){
+  const mp=salaryPreview(data,uid,month,'mp'),lawyer=salaryPreview(data,uid,month,'lawyer');
+  if(!mp?.eligible||!lawyer?.eligible)return {scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,items:[],warnings:[...new Set([...(mp?.warnings||[]),...(lawyer?.warnings||[])])]};
+  return {scheme,eligible:true,base:mp.base+lawyer.base,receipts:mp.receipts,rate:mp.rate,autoBonus:mp.autoBonus+lawyer.autoBonus,gross:mp.gross+lawyer.gross,items:[...mp.items.map(x=>({...x,role:'МП'})),...lawyer.items.map(x=>({...x,role:'Юрист'}))],warnings:[...new Set([...mp.warnings,...lawyer.warnings])],parts:[{scheme:'mp',base:mp.base,autoBonus:mp.autoBonus,gross:mp.gross},{scheme:'lawyer',base:lawyer.base,autoBonus:lawyer.autoBonus,gross:lawyer.gross}]};
+ }
  if(scheme==='manual'||!p)return null;
  const from=month+'-01',d=new Date(from+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);const to=d.toISOString().slice(0,10);
- const inside=date=>!!date&&date>=from&&date<to&&date<=data.date&&date>=p.started;
+ const inside=date=>!!date&&date>=from&&date<to&&date<=data.date&&(!p.started||date>=p.started);
  const base=scheme==='mp'?5000000:scheme==='lawyer'?6000000:0;
  const warnings=[],items=[];let receipts=0,rate=0,autoBonus=0;
  const contracts=new Map(data.contracts.map(c=>[c.id,c])),assignments=new Map((M.salaryContracts||[]).map(a=>[a.contract,a])),owners=new Map(data.clients.map(c=>[c.id,c.owner])),amounts=new Map();
  for(const due of data.dues)amounts.set(due.contract,(amounts.get(due.contract)||0)+due.cents);
- if(from>data.date||p.started>=to||p.employment==='Уволен')return {scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,items,warnings:['Нет подтверждённого периода работы для автоматического расчёта.']};
+ if(from>data.date||(p.started&&p.started>=to)||p.employment==='Уволен')return {scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,items,warnings:['Нет подтверждённого периода работы для автоматического расчёта.']};
+ if(!p.started)warnings.push('Дата начала работы не указана; предварительно применён полный месячный оклад.');
  if(p.started>from)warnings.push('Неполный месяц: оклад указан полностью; при необходимости скорректируйте начисление вручную.');
- if(p.employment!=='Работает')warnings.push('Проверьте рабочий статус и отработанное время.');
+ if(p.employment&&p.employment!=='Работает')warnings.push('Проверьте рабочий статус и отработанное время.');
  if(scheme==='mp'){
   let fallback=0;const byContract=new Map();
   for(const pay of data.payments){
@@ -312,6 +328,7 @@ export function salaryPreview(data,uid,month){
    }
   }
   if(scheme==='call')warnings.push('Оклад колл-менеджера не задан: учитывается только премия.');
+  if(scheme==='lawyer'&&!items.length)warnings.push('Нет подтверждённых юридических этапов за месяц; премия пока не начислена.');
  }
  return {scheme,eligible:true,base,receipts,rate,autoBonus,items,warnings,gross:base+autoBonus};
 }
