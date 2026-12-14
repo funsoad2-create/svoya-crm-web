@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=finance33';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance33';
+import {request} from './connection.js?v=finance34';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance34';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
@@ -222,6 +222,26 @@ function reports(){
  return `<section class="period-panel">${controls}${filterPanel('reports','',`${selectFilter('reportOwner','Ответственный',usersFilter(),reportOwner)}<label class="filter">Дата внутри периода<input id="reportDate" type="date" value="${esc(reportDate||S.date)}"></label>`,'','clearReports')}${statsCards([['Новые Клиенты',data.clients],['Сумма договоров за период',rub(data.agreed)],['Фактически поступило',rub(data.received)],['Текущий долг по договорам периода',rub(data.balance)]])}<p class="muted report-note">По взносам со сроком в этом периоде: ${rub(data.scheduled)}. Даты договора и оплаты учитываются отдельно.</p></section>`
  +`<section><div class="line"><h2>План команды</h2>${can('admin','lead')?button(data.plan?'Изменить план':'Поставить план','plan','','primary'):''}</div>${reportOwner?'<p class="muted report-note">Общий план и выполнение по всей команде.</p>':''}${planProgress(team)}</section>`;
 }
+function financeInputPanel(){
+ const M=S.management,month=(homeDate||S.date).slice(0,7),start=month+'-01',end=shiftMonth(start,1),E=overviewEconomics(S,{start,end}),P=productEconomics(S,start,end).totals;
+ const pending=M.obligations.filter(o=>!o.settled&&o.due<=S.date);
+ const checks=[
+  [M.cash?.as_of===S.date,'Остаток денег',M.cash?.as_of===S.date?'Подтверждён сегодня':'Нужно указать остаток на сегодня','mgCashBalance',''],
+  [E.expenseCount>0,'Расходы за '+month,E.expenseCount?'Внесено записей: '+E.expenseCount+' · проверьте полноту':'Нет записей расходов (не означает ноль)','mgExpense',''],
+  [E.missingPayroll===0,'ФОТ',E.missingPayroll===null?'Период ещё не наступил':'Без расчёта: '+E.missingPayroll,'overviewFinanceTab','payroll'],
+  [P.count>0&&P.known===P.count,'Себестоимость услуг','Известна для '+P.known+' из '+P.count+' договоров','overviewFinanceTab','products'],
+  [pending.length===0,'Обязательства на сегодня','Не закрыто: '+pending.length,'overviewFinanceTab','cash']
+ ];
+ return sect('Финансовый учёт · быстрый ввод','<div class="actions">'+button('+ Расход','mgExpense','','primary')+button('Остаток денег','mgCashBalance')+button('+ Обязательство','mgCashObligation')+button('+ Регулярный расход','mgRecurring')+button('График расходов','overviewFinanceTab','cash')+button('Себестоимость','overviewFinanceTab','products')+button('ФОТ','overviewFinanceTab','payroll')+'</div>'+
+ '<h3>Контроль полноты данных</h3>'+table(['Показатель','Состояние','Действие'],checks.map(([ok,name,note,act,id])=>[esc(name),'<span class="pill '+(ok?'service-completed':'legal-progress')+'">'+(ok?'Проверить':'Требует внимания')+'</span> '+esc(note),button('Открыть',act,id)]))+
+ '<p class="report-note">Наличие записей не подтверждает полноту расходов. Отмечайте оплату только после фактического списания денег.</p>');
+}
+function recurringPanel(){
+ const M=S.management,month=S.date.slice(0,7);
+ return sect('Регулярные расходы',button('+ Регулярный расход','mgRecurring','','primary')+
+ table(['Название','Сумма','День месяца','Начало','Окончание','Действие'],(M.recurring||[]).map(t=>[esc(t.title),rub(t.cents),t.day_of_month,esc(t.starts),esc(t.ends||'Без срока'),!t.ends||t.ends>month?button('Остановить','mgRecurringStop',t.id):'—']))+
+ '<p class="report-note">Обязательства создаются автоматически на текущий и следующий месяц. Если день отсутствует в коротком месяце, используется последний день. Остановка сохраняет текущий месяц и оплаченные записи.</p>');
+}
 function overviewEconomicsPanel(selected,owner){
  if(!can('admin','lead')||!S.management)return '';
  const E=overviewEconomics(S,selected,owner),money=n=>n===null?'Нет данных':rub(n),pct=n=>n===null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
@@ -245,7 +265,7 @@ function overviewEconomicsPanel(selected,owner){
   ...(E.monthly?[['Начисленный ФОТ до удержаний',rub(E.payroll)],['Расчётная чистая прибыль*',rub(E.profit)]]:[['Фактически выплаченный ФОТ',rub(E.paidPayroll)],['Денежный результат*',rub(E.cashResult)]]),
   ...(E.excludedPayrollExpenses?[['Записи расходов с категорией ФОТ / зарплата исключены как возможные дубли',rub(E.excludedPayrollExpenses)]]:[])
  ]);
- return sect('Финансовая аналитика',statsCards(cards)+detail+
+ return (owner?'':financeInputPanel())+sect('Финансовая аналитика',statsCards(cards)+detail+
   '<p class="report-note">'+esc(basis)+(E.monthly?' ФОТ за полный месяц, в том числе предварительные начисления. Без расчёта ФОТ: '+E.missingPayroll+' учётных записей. Записей прочих расходов: '+E.expenseCount+'.':owner?'':' Для недели и всего времени показан денежный результат, без распределения месячных окладов.')+'</p>'+
   '<p class="report-note">LTV — накопленные оплаты на одного платившего клиента (до конца выбранного периода или на сегодня, если период не завершён); клиентов: '+E.customerCount+'. Это историческое значение, не прогноз. Собираемость — оплаты по договорам выбранного периода до его окончания / сумма этих договоров. Повторные продажи — доля клиентов с двумя и более договорами за всю историю до этой даты. Маржа услуг по текущим суммам договоров: себестоимость известна для '+P.known+' из '+P.count+' договоров; без окладов и премий. Ликвидность — прогноз на сегодня, а не исторический остаток.</p>'+
   (owner?'':'<div class="actions">'+button('ФОТ','overviewFinanceTab','payroll')+button('Расходы','overviewFinanceTab','expenses')+button('Маржа услуг','overviewFinanceTab','products')+button('Ликвидность','overviewFinanceTab','liquidity')+'</div>'));
@@ -596,7 +616,7 @@ function mgAnalyticsContent(start,end,month){
  if(managementTab==='cash'){
   const C=cashForecast(S,30,cashScenario==='expected'),worst=cashForecast(S,30,false);
   const gap=c=>!c.current?'Нет данных':c.firstGap?dt(c.firstGap.date)+' · '+rub(c.firstGap.balance):'Не выявлен';
-  return sect('Прогноз на 30 дней от сегодняшней даты',`<div class="actions">${button('Указать текущий остаток','mgCashBalance','','primary')}${button('+ Плановый расход','mgCashObligation')}${button('По графику','mgScenario','expected',cashScenario==='expected'?'active':'ghost')}${button('Без поступлений','mgScenario','stress',cashScenario==='stress'?'active':'ghost')}</div>`+statsCards([['Остаток на сегодня',C.current?rub(C.opening):'Укажите остаток','lime'],['Ожидается по графику',rub(C.expected),'mint'],['Запланировано выплат',rub(C.outgoing),'sand'],['Первый дефицит',gap(C),'rose']])+'<p class="report-note">Остаток вводится вручную на сегодня. Без актуального остатка кассовый разрыв не рассчитывается. Просроченные ожидаемые поступления '+rub(C.overdue)+' и долг без даты '+rub(C.undated)+' исключены из прогноза. Невыплаченный ФОТ всех месяцев: '+rub(C.payrollRemaining)+'; плановые выплаты ФОТ в прогнозе: '+rub(C.plannedPayroll)+'. Добавьте их вручную с датами, не дублируя расходы. Стресс-сценарий: '+esc(gap(worst))+'.</p>'+table(['Дата','Ожидается по графику','Запланированные расходы','Остаток на конец дня'],C.rows.map(r=>[dt(r.date),rub(r.incoming),rub(r.outgoing),r.balance===null?'—':rub(r.balance)])))+sect('Плановые обязательства',table(['Дата','Назначение','Категория','Сумма','Статус','Действие'],M.obligations.map(o=>[dt(o.due),esc(o.title),esc(o.kind),rub(o.cents),o.settled?'Исполнено':o.due<S.date?'Просрочено':'Ожидается',button('Изменить','mgCashObligation',o.id)])));
+  return sect('Прогноз на 30 дней от сегодняшней даты',`<div class="actions">${button('Указать текущий остаток','mgCashBalance','','primary')}${button('+ Плановый расход','mgCashObligation')}${button('По графику','mgScenario','expected',cashScenario==='expected'?'active':'ghost')}${button('Без поступлений','mgScenario','stress',cashScenario==='stress'?'active':'ghost')}</div>`+statsCards([['Остаток на сегодня',C.current?rub(C.opening):'Укажите остаток','lime'],['Ожидается по графику',rub(C.expected),'mint'],['Запланировано выплат',rub(C.outgoing),'sand'],['Первый дефицит',gap(C),'rose']])+'<p class="report-note">Остаток вводится вручную на сегодня. Без актуального остатка кассовый разрыв не рассчитывается. Просроченные ожидаемые поступления '+rub(C.overdue)+' и долг без даты '+rub(C.undated)+' исключены из прогноза. Невыплаченный ФОТ всех месяцев: '+rub(C.payrollRemaining)+'; плановые выплаты ФОТ в прогнозе: '+rub(C.plannedPayroll)+'. Добавьте их вручную с датами, не дублируя расходы. Стресс-сценарий: '+esc(gap(worst))+'.</p>'+table(['Дата','Ожидается по графику','Запланированные расходы','Остаток на конец дня'],C.rows.map(r=>[dt(r.date),rub(r.incoming),rub(r.outgoing),r.balance===null?'—':rub(r.balance)])))+sect('Плановые обязательства',table(['Дата','Назначение','Категория','Сумма','Статус','Действие'],M.obligations.map(o=>[dt(o.due),esc(o.title),esc(o.kind),rub(o.cents),o.settled?'Исполнено':o.due<S.date?'Просрочено':'Ожидается',o.expense_id?'Расход учтён':o.recurring_id&&o.settled?'Исполнено':(o.recurring_id?'':button('Изменить','mgCashObligation',o.id))+(!o.settled&&o.kind!=='ФОТ'?button('Учесть оплату','mgObligationPaid',o.id,'primary'):'')])) )+recurringPanel();
  }
  return sect('Центр внимания',statsCards([['Взносы требуют проверки',A.pending.length,'rose'],['Клиенты без комментария 7 дней',A.stale.length,'sand'],['Просроченные поручения',A.lateTasks.length,'rose'],['Отставание от темпа KPI',A.behind.length,'sand'],['Просроченные цели месяца',A.goals.length,'rose']])+'<p class="report-note">Долги и поручения — на сегодня. Отставание от KPI сравнивается с равномерным календарным темпом месяца. Клиенты без комментария не менее 7 дней и без будущей задачи — сигнал проверить карточку, а не оценка качества работы.</p>')+sect('Клиенты без комментария и будущей задачи',table(['Клиент','Ответственный','Дата создания'],A.stale.map(c=>[link(c.id),esc(uname(c.owner)),dt(c.created_on)])))+sect('Просроченные задачи',taskTable(A.lateTasks))+sect('Отставание от плана поступлений',table(['Сотрудник','Факт','План месяца'],A.behind.map(e=>[esc(e.name),rub(e.receipts),rub(e.kpi.receipts)])))+sect('Просроченные цели',table(['Цель','Ответственный','Срок'],A.goals.map(g=>[esc(g.title),esc(uname(g.owner)),dt(g.due)])));
 }
@@ -861,6 +881,18 @@ if(act.startsWith('mg')){
   const k=M.kpi.find(x=>x.uid===id&&x.month===month);
   title='Индивидуальный KPI · '+uname(id);extra={op:'kpi',uid:id,month,revision:k?.revision||0};
   fields=num('План поступлений, ₽','receipts',(k?.receipts||0)/100)+num('Договоры','contracts',k?.contracts||0,'1')+num('Первые консультации','consultations',k?.consultations||0,'1')+num('Выполненные услуги','services',k?.services||0,'1')+'<p class="report-note">0 — показатель не задан. Факт рассчитывается из CRM.</p>';
+ }else if(act==='mgRecurring'){
+  title='Регулярный расход';extra={op:'recurringExpense'};
+  fields=field('Название','title','text','','maxlength="160"')+options('Категория','kind',['Аренда','Налоги и взносы','Прочее'].map(x=>[x,x]),'Аренда')+field('Сумма, ₽','amount','number','','min="0.01" step="0.01"')+field('День месяца','day_of_month','number',1,'min="1" max="31" step="1"')+field('Начало','starts','month',S.date.slice(0,7),'min="'+S.date.slice(0,7)+'"')+field('Окончание (необязательно)','ends','month','','',false)+'<p class="report-note">Создаёт плановые обязательства, не фактические расходы.</p>';
+ }else if(act==='mgRecurringStop'){
+  const t=(M.recurring||[]).find(x=>x.id===id);if(!t)return;
+  title='Остановить регулярный расход';extra={op:'recurringStop',id,revision:t.revision};
+  fields='<p>Остановить '+esc(t.title)+' со следующего месяца? Текущие и оплаченные записи сохранятся.</p>';
+ }else if(act==='mgObligationPaid'){
+  const o=M.obligations.find(x=>x.id===id);if(!o||o.settled||o.kind==='ФОТ')return;
+  title='Учесть оплату · '+o.title;extra={op:'obligationPaid',id,revision:o.revision};
+  const linked=new Set(M.obligations.map(x=>x.expense_id).filter(Boolean));
+  fields=field('Фактическая дата оплаты','paid','date',S.date,'max="'+S.date+'"')+field('Фактическая сумма, ₽','amount','number',o.cents/100,'min="0.01" step="0.01"')+field('Категория расхода','category','text',o.kind==='Прочее'?o.title:o.kind)+options('Если расход уже внесён — выберите его','expense_id',[['','Создать новый расход'],...M.expenses.filter(e=>!linked.has(e.id)).map(e=>[e.id,dt(e.paid)+' · '+e.category+' · '+rub(e.cents)])],'',false)+textArea('Примечание','note',o.title)+'<p class="report-note">Если выбираете существующий расход, дата, сумма и категория должны совпадать. Не вводите оплату дважды. После подтверждения обновите фактический остаток денег.</p>';
  }else if(act==='mgCashBalance'){
   title='Денежный остаток на сегодня';extra={op:'cashBalance',as_of:S.date,revision:M.cash?.revision||0};
   fields=field('Фактический остаток денег, ₽','balance','number',(M.cash?.balance||0)/100,'step="0.01"')+'<p class="report-note">Укажите реальный остаток на счетах и в кассе. Не сумму договоров или задолженности.</p>';
@@ -1074,6 +1106,12 @@ $('#fields').ondragover=e=>{const row=e.target.closest('.widget-setting');if(dra
 $('#fields').ondrop=e=>{const row=e.target.closest('.widget-setting');if(!dragWidget||row?.dataset.widgetGroup!==dragWidget.group)return;e.preventDefault();const {group,index}=dragWidget,j=Number(row.dataset.widgetIndex),items=overviewDraft[group];items.splice(j,0,items.splice(index,1)[0]);dragWidget=null;$('#overview-'+group).outerHTML=overviewWidgetList(group,items,group==='metrics'?metricLabels:panelLabels);animateResults($('#overview-'+group))};
 $('#fields').ondragend=()=>{dragWidget=null;$('#fields').querySelectorAll('.widget-dragging').forEach(e=>e.classList.remove('widget-dragging'))};
 $('#fields').oninput=e=>{
+ if(saving?.act==='management'&&saving.extra?.op==='obligationPaid'&&e.target.name==='expense_id'){
+  const item=S.management.expenses.find(x=>x.id===Number(e.target.value));
+  if(item){$('#fields [name=paid]').value=item.paid;$('#fields [name=amount]').value=item.cents/100;$('#fields [name=category]').value=item.category}
+  return;
+ }
+
  if(['contract','editContract'].includes(saving?.act)){updateSchedule();return}
  if(saving?.act!=='overview')return;
  const control=e.target,{overviewGroup,overviewKey}=control.dataset;
