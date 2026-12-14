@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=finance34';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance34';
+import {request} from './connection.js?v=finance35';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance35';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
@@ -222,19 +222,28 @@ function reports(){
  return `<section class="period-panel">${controls}${filterPanel('reports','',`${selectFilter('reportOwner','Ответственный',usersFilter(),reportOwner)}<label class="filter">Дата внутри периода<input id="reportDate" type="date" value="${esc(reportDate||S.date)}"></label>`,'','clearReports')}${statsCards([['Новые Клиенты',data.clients],['Сумма договоров за период',rub(data.agreed)],['Фактически поступило',rub(data.received)],['Текущий долг по договорам периода',rub(data.balance)]])}<p class="muted report-note">По взносам со сроком в этом периоде: ${rub(data.scheduled)}. Даты договора и оплаты учитываются отдельно.</p></section>`
  +`<section><div class="line"><h2>План команды</h2>${can('admin','lead')?button(data.plan?'Изменить план':'Поставить план','plan','','primary'):''}</div>${reportOwner?'<p class="muted report-note">Общий план и выполнение по всей команде.</p>':''}${planProgress(team)}</section>`;
 }
+function financeAction(title,desc,act,id='',primary=false){
+ return '<button type="button" class="finance-action '+(primary?'finance-action-primary':'')+'" data-act="'+act+'" data-id="'+esc(id)+'"><span><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></span><span class="finance-arrow" aria-hidden="true">›</span></button>';
+}
 function financeInputPanel(){
  const M=S.management,month=(homeDate||S.date).slice(0,7),start=month+'-01',end=shiftMonth(start,1),E=overviewEconomics(S,{start,end}),P=productEconomics(S,start,end).totals;
  const pending=M.obligations.filter(o=>!o.settled&&o.due<=S.date);
  const checks=[
-  [M.cash?.as_of===S.date,'Остаток денег',M.cash?.as_of===S.date?'Подтверждён сегодня':'Нужно указать остаток на сегодня','mgCashBalance',''],
-  [E.expenseCount>0,'Расходы за '+month,E.expenseCount?'Внесено записей: '+E.expenseCount+' · проверьте полноту':'Нет записей расходов (не означает ноль)','mgExpense',''],
-  [E.missingPayroll===0,'ФОТ',E.missingPayroll===null?'Период ещё не наступил':'Без расчёта: '+E.missingPayroll,'overviewFinanceTab','payroll'],
-  [P.count>0&&P.known===P.count,'Себестоимость услуг','Известна для '+P.known+' из '+P.count+' договоров','overviewFinanceTab','products'],
-  [pending.length===0,'Обязательства на сегодня','Не закрыто: '+pending.length,'overviewFinanceTab','cash']
+  {ok:M.cash?.as_of===S.date,name:'Остаток денег',note:M.cash?.as_of===S.date?'Подтверждён сегодня':'Укажите остаток на сегодня',act:'mgCashBalance',id:'',verb:'Указать'},
+  {ok:E.expenseCount>0,name:'Расходы',note:E.expenseCount?'Внесено '+E.expenseCount+' записей; проверьте полноту':'Нет записей за месяц',act:'overviewFinanceTab',id:'expenses',verb:'Проверить'},
+  {ok:E.missingPayroll===0,name:'ФОТ',note:E.missingPayroll===null?'Период ещё не наступил':'Без расчёта: '+E.missingPayroll,act:'overviewFinanceTab',id:'payroll',verb:'Открыть ФОТ'},
+  {ok:P.known===P.count,name:'Себестоимость',note:P.count?'Заполнено '+P.known+' из '+P.count+' договоров':'Нет договоров за месяц',act:'overviewFinanceTab',id:'products',verb:'Настроить'},
+  {ok:pending.length===0,name:'Обязательства',note:pending.length?'К оплате сегодня или раньше: '+pending.length:'Нет просроченных и сегодняшних обязательств',act:'overviewFinanceTab',id:'cash',verb:'К графику'}
  ];
- return sect('Финансовый учёт · быстрый ввод','<div class="actions">'+button('+ Расход','mgExpense','','primary')+button('Остаток денег','mgCashBalance')+button('+ Обязательство','mgCashObligation')+button('+ Регулярный расход','mgRecurring')+button('График расходов','overviewFinanceTab','cash')+button('Себестоимость','overviewFinanceTab','products')+button('ФОТ','overviewFinanceTab','payroll')+'</div>'+
- '<h3>Контроль полноты данных</h3>'+table(['Показатель','Состояние','Действие'],checks.map(([ok,name,note,act,id])=>[esc(name),'<span class="pill '+(ok?'service-completed':'legal-progress')+'">'+(ok?'Проверить':'Требует внимания')+'</span> '+esc(note),button('Открыть',act,id)]))+
- '<p class="report-note">Наличие записей не подтверждает полноту расходов. Отмечайте оплату только после фактического списания денег.</p>');
+ const attention=checks.filter(x=>!x.ok),checked=checks.filter(x=>x.ok);
+ const line=x=>'<div class="finance-check"><div><b>'+esc(x.name)+'</b><small>'+esc(x.note)+'</small></div>'+button(x.verb,x.act,x.id,'ghost')+'</div>';
+ return '<section class="finance-workspace"><div class="finance-heading"><div><h2>Финансовый учёт</h2><p>Внесите факт — показатели пересчитаются автоматически.</p></div><span class="finance-period-label">'+esc(monthName(month))+'</span></div>'+
+ '<div class="finance-action-grid">'+financeAction('+ Расход','Уже оплачено','mgExpense','',true)+financeAction('Остаток денег','Сколько на счетах и в кассе','mgCashBalance')+financeAction('+ Обязательство','Что предстоит оплатить','mgCashObligation')+financeAction('Регулярный расход','Настроить ежемесячный платёж','mgRecurring')+'</div>'+
+ '<div class="finance-attention"><div class="finance-heading"><h3>Требует внимания</h3><span class="finance-count">'+attention.length+'</span></div>'+
+ (attention.length?attention.map(line).join(''):'<p class="finance-empty">Нет выявленных пробелов по этим проверкам.</p>')+
+ (checked.length?'<details class="finance-details"><summary>Остальные проверки ('+checked.length+')</summary>'+checked.map(line).join('')+'</details>':'')+
+ '<small class="finance-hint">Проверки не гарантируют полноту всех расходов и начислений.</small></div>'+
+ '<div class="finance-shortcuts">'+financeAction('График расходов','План и подтверждение оплат','overviewFinanceTab','cash')+financeAction('ФОТ','Начисления и выплаты','overviewFinanceTab','payroll')+financeAction('Маржа услуг','Виды услуг и себестоимость','overviewFinanceTab','products')+'</div></section>';
 }
 function recurringPanel(){
  const M=S.management,month=S.date.slice(0,7);
@@ -265,9 +274,9 @@ function overviewEconomicsPanel(selected,owner){
   ...(E.monthly?[['Начисленный ФОТ до удержаний',rub(E.payroll)],['Расчётная чистая прибыль*',rub(E.profit)]]:[['Фактически выплаченный ФОТ',rub(E.paidPayroll)],['Денежный результат*',rub(E.cashResult)]]),
   ...(E.excludedPayrollExpenses?[['Записи расходов с категорией ФОТ / зарплата исключены как возможные дубли',rub(E.excludedPayrollExpenses)]]:[])
  ]);
- return (owner?'':financeInputPanel())+sect('Финансовая аналитика',statsCards(cards)+detail+
+ return (owner?'':financeInputPanel())+sect('Финансовая аналитика',statsCards(cards)+(owner?'':'<p class="finance-hint">Прибыль — оценка по внесённым данным. '+(E.monthly?'ФОТ за полный месяц; без расчёта: '+E.missingPayroll+'.':'Показан денежный результат.')+'</p>')+'<details class="finance-details finance-method"><summary>Как рассчитаны показатели</summary>'+detail+
   '<p class="report-note">'+esc(basis)+(E.monthly?' ФОТ за полный месяц, в том числе предварительные начисления. Без расчёта ФОТ: '+E.missingPayroll+' учётных записей. Записей прочих расходов: '+E.expenseCount+'.':owner?'':' Для недели и всего времени показан денежный результат, без распределения месячных окладов.')+'</p>'+
-  '<p class="report-note">LTV — накопленные оплаты на одного платившего клиента (до конца выбранного периода или на сегодня, если период не завершён); клиентов: '+E.customerCount+'. Это историческое значение, не прогноз. Собираемость — оплаты по договорам выбранного периода до его окончания / сумма этих договоров. Повторные продажи — доля клиентов с двумя и более договорами за всю историю до этой даты. Маржа услуг по текущим суммам договоров: себестоимость известна для '+P.known+' из '+P.count+' договоров; без окладов и премий. Ликвидность — прогноз на сегодня, а не исторический остаток.</p>'+
+  '<p class="report-note">LTV — накопленные оплаты на одного платившего клиента (до конца выбранного периода или на сегодня, если период не завершён); клиентов: '+E.customerCount+'. Это историческое значение, не прогноз. Собираемость — оплаты по договорам выбранного периода до его окончания / сумма этих договоров. Повторные продажи — доля клиентов с двумя и более договорами за всю историю до этой даты. Маржа услуг по текущим суммам договоров: себестоимость известна для '+P.known+' из '+P.count+' договоров; без окладов и премий. Ликвидность — прогноз на сегодня, а не исторический остаток.</p></details>'+ 
   (owner?'':'<div class="actions">'+button('ФОТ','overviewFinanceTab','payroll')+button('Расходы','overviewFinanceTab','expenses')+button('Маржа услуг','overviewFinanceTab','products')+button('Ликвидность','overviewFinanceTab','liquidity')+'</div>'));
 }
 function overviewContent(){
@@ -598,6 +607,15 @@ function journalText(body){
 function clientTimeline(rows){return rows.length?`<div class="client-timeline">${rows.map((a,i)=>`<div class="timeline-event" style="--i:${Math.min(i,8)}"><span class="timeline-dot"></span><div><b>${esc(journalText(a.body))}</b><small>${esc(uname(a.actor))} · ${new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})}</small></div></div>`).join('')}</div>`:none('История пока пуста')}
 function journal(rows){return table(['Дата и время (МСК)','Сотрудник','Действие'],rows.map(a=>[new Date(a.at.replace(' ','T')+'Z').toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}),esc(uname(a.actor)),esc(journalText(a.body))]))}
 const managementTabs={summary:'Сводка',personnel:'Сотрудники',payroll:'ФОТ',motivation:'Мотивация',goals:'Развитие направления',expenses:'Расходы',control:'Центр внимания',kpi:'KPI',funnel:'Воронка',economics:'Экономика',products:'Маржа услуг',liquidity:'Ликвидность',cash:'Кассовый прогноз',assistant:'Своя AI'};
+const managementGroups=[
+ ['Главное',['summary','control','assistant']],
+ ['Финансы',['expenses','payroll','motivation','products','liquidity','cash']],
+ ['Команда и продажи',['personnel','kpi','funnel','economics','goals']]
+];
+function managementNavigation(tab){
+ return '<div class="mg-navigation">'+managementGroups.map(([label,keys])=>'<div class="mg-nav-group"><small>'+esc(label)+'</small><div class="mg-nav-links">'+keys.map(k=>'<button type="button" data-act="mgTab" data-id="'+k+'" class="'+(tab===k?'active':'ghost')+'" aria-current="'+(tab===k?'page':'false')+'">'+esc(managementTabs[k])+'</button>').join('')+'</div></div>').join('')+'</div>';
+}
+
 const managementGoalKinds={manual:'Ручной показатель',receipts:'Поступления, ₽',contracts:'Новые договоры',clients:'Новые клиенты',services:'Выполненные услуги'};
 function managementPeriod(){const m=managementMonth||S.date.slice(0,7);return {month:m,start:m+'-01',end:shiftMonth(m+'-01',1)}}
 function payrollPaid(uid,month){return sum((S.management?.payments||[]).filter(p=>p.uid===uid&&p.month===month),'cents')}
@@ -676,7 +694,7 @@ function managementContent(){
  const views=payrollView(S,month),payrollTotal=views.reduce((n,p)=>n+(p.net??0),0),paid=sum(M.payments.filter(p=>p.month===month),'cents'),gross=views.reduce((n,p)=>n+(p.net===null?0:p.net+p.deduction),0),receipts=financePeriod(S,start,end).received,expenseTotal=sum(expenses,'cents');
  const soon=shiftDays(S.date,30),alerts=M.personnel.filter(p=>p.employment!=='Уволен').flatMap(p=>[['Окончание договора',p.contract_end],['Окончание испытательного срока',p.probation_end]].filter(([,date])=>date&&date<=soon).map(([label,date])=>({uid:p.uid,label,date}))).sort((a,b)=>a.date.localeCompare(b.date));
  const pct=g=>Math.round(g.actual/g.target*100),reached=goals.filter(g=>g.actual>=g.target).length,fmt=(g,n)=>g.kind==='receipts'?rub(n):String(n)+(g.unit?' '+g.unit:'');
- const head=`<section class="mg-toolbar"><div class="line"><div><h2>Рабочее пространство руководителя</h2><small>Конфиденциально · доступ только руководителю и администратору</small></div><div class="calendar-tools">${button('‹','mgShift',-1)}<b>${esc(monthName(month))}</b>${button('›','mgShift',1)}${button('Сегодня','mgToday')}</div></div><div class="mg-tabs">${Object.entries(managementTabs).map(([k,label])=>button(label,'mgTab',k,managementTab===k?'active':'ghost')).join('')}</div></section>`;
+ const head=`<section class="mg-toolbar"><div class="line"><div><h2>Рабочее пространство руководителя</h2><small>Конфиденциально · доступ только руководителю и администратору</small></div><div class="calendar-tools">${button('‹','mgShift',-1)}<b>${esc(monthName(month))}</b>${button('›','mgShift',1)}${button('Сегодня','mgToday')}</div></div>${managementNavigation(managementTab)}</section>`;
  const goalCards=goals.map(g=>`<div class="mg-goal"><div class="line"><b>${esc(g.title)}</b><span class="pill ${g.actual>=g.target?'service-completed':''}">${g.closed?'Итог зафиксирован':g.actual>=g.target?'Цель достигнута':g.due<S.date?'Просрочена':'В работе'}</span></div><small>${esc(managementGoalKinds[g.kind])} · ${esc(uname(g.owner))} · до ${dt(g.due)}</small><div class="line"><strong>${esc(fmt(g,g.actual))} / ${esc(fmt(g,g.target))}</strong><b>${pct(g)}%</b></div><progress max="100" value="${Math.min(100,pct(g))}"></progress>${g.milestones?'<p class="mg-note">Этапы: '+esc(g.milestones)+'</p>':''}${g.note?'<p class="mg-note">'+esc(g.note)+'</p>':''}<div class="actions">${!g.closed?button('Изменить','mgGoal',g.id)+button('Зафиксировать итог','mgGoalClose',g.id):''}</div></div>`).join('');
  const reminders=alerts.length?table(['Сотрудник','Событие','Дата','Статус'],alerts.map(a=>[esc(uname(a.uid)),esc(a.label),dt(a.date),a.date<S.date?'Просрочено':'В ближайшие 30 дней'])):none('Нет кадровых сроков на ближайшие 30 дней');
  if(managementTab==='assistant')return head+assistantContent(month);
