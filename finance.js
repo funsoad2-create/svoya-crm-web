@@ -386,3 +386,46 @@ export function liquidityMetrics(data){
  const unplannedPayroll=Math.max(0,reserve-c.plannedPayroll),obligations=c.outgoing+unplannedPayroll,opening=c.opening,available=opening===null?null:opening+c.expected;
  return {opening,expected:c.expected,scheduled:c.outgoing,plannedPayroll:c.plannedPayroll,reserve,unplannedPayroll,obligations,coverage:opening===null||!obligations?null:opening/obligations,forecastCoverage:available===null||!obligations?null:available/obligations,forecastEnd:available===null?null:available-obligations,stressEnd:opening===null?null:opening-obligations,overdue:c.overdue,undated:c.undated,firstGap:c.firstGap,unconfigured:views.filter(v=>v.net===null&&v.u.active).length};
 }
+
+// Overview economics: cash receipts, booked expenses and monthly payroll are
+// intentionally separate from contract value and estimated product costs.
+export function overviewEconomics(data,period=null,owner=null){
+ if(!['admin','lead'].includes(data.me?.role)||!data.management)throw Error('Доступ ограничен');
+ const M=data.management,scope=financeScope(data,owner),today=data.date;
+ const asOf=d=>!!d&&d<=today&&(!period||d<period.end);
+ const within=d=>asOf(d)&&(!period||d>=period.start);
+ const payments=scope.payments.filter(p=>!p.voided&&within(p.paid));
+ const lifetime=scope.payments.filter(p=>!p.voided&&asOf(p.paid));
+ const customerCount=new Set(lifetime.map(p=>p.client)).size;
+ const ltv=customerCount?Math.round(total(lifetime,'cents')/customerCount):null;
+ const signed=scope.contracts.filter(c=>within(c.signed_on)),ids=new Set(signed.map(c=>c.id));
+ const agreed=total(scope.dues.filter(d=>ids.has(d.contract)),'cents');
+ const collected=total(lifetime.filter(p=>ids.has(p.contract)),'cents');
+ const received=total(payments,'cents');
+ const allDeals=new Map();
+ for(const c of scope.contracts.filter(c=>asOf(c.signed_on)))allDeals.set(c.client,(allDeals.get(c.client)||0)+1);
+ const repeats=[...allDeals.values()].filter(n=>n>1).length;
+ const result={received,agreed,collected,collection:agreed>0?collected/agreed*100:null,ltv,customerCount,averageDeal:signed.length?Math.round(agreed/signed.length):null,repeatRate:allDeals.size?repeats/allDeals.size*100:null,repeatClients:repeats,profit:null,profitMargin:null,returnOnCosts:null,cashResult:null,expenses:null,payroll:null,paidPayroll:null,missingPayroll:null,monthly:false,expenseCount:0,excludedPayrollExpenses:0};
+ if(owner)return result;
+ // Salary is tracked in its own ledger. Explicit payroll-labelled expense
+ // entries are excluded and disclosed to avoid counting the same salary twice.
+ const payrollCategory=e=>/^(фот|зарплата|заработная плата|оклад|аванс сотрудникам|выплата зарплаты)$/i.test(String(e.category||'').trim());
+ const expenses=(M.expenses||[]).filter(e=>within(e.paid));
+ const other=expenses.filter(e=>!payrollCategory(e));
+ result.expenses=total(other,'cents');result.expenseCount=other.length;result.excludedPayrollExpenses=total(expenses.filter(payrollCategory),'cents');
+ result.paidPayroll=total((M.payments||[]).filter(p=>within(p.paid)),'cents');
+ result.cashResult=received-result.expenses-result.paidPayroll;
+ const first=period?.start;
+ const next=first&&new Date(Date.UTC(+first.slice(0,4),+first.slice(5,7),1)).toISOString().slice(0,10);
+ result.monthly=!!first&&first.endsWith('-01')&&period.end===next&&first<=today;
+ if(result.monthly){
+  const month=first.slice(0,7),views=payrollView(data,month);
+  result.missingPayroll=views.filter(v=>v.net===null).length;
+  result.payroll=views.reduce((n,v)=>n+(v.net===null?0:v.net+v.deduction),0);
+  result.profit=received-result.expenses-result.payroll;
+  result.profitMargin=received>0?result.profit/received*100:null;
+  const costs=result.expenses+result.payroll;
+  result.returnOnCosts=costs>0?result.profit/costs*100:null;
+ }
+ return result;
+}

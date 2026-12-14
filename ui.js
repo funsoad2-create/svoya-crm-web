@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=legal32';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics} from './finance.js?v=legal32';
+import {request} from './connection.js?v=finance33';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance33';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
@@ -222,6 +222,34 @@ function reports(){
  return `<section class="period-panel">${controls}${filterPanel('reports','',`${selectFilter('reportOwner','Ответственный',usersFilter(),reportOwner)}<label class="filter">Дата внутри периода<input id="reportDate" type="date" value="${esc(reportDate||S.date)}"></label>`,'','clearReports')}${statsCards([['Новые Клиенты',data.clients],['Сумма договоров за период',rub(data.agreed)],['Фактически поступило',rub(data.received)],['Текущий долг по договорам периода',rub(data.balance)]])}<p class="muted report-note">По взносам со сроком в этом периоде: ${rub(data.scheduled)}. Даты договора и оплаты учитываются отдельно.</p></section>`
  +`<section><div class="line"><h2>План команды</h2>${can('admin','lead')?button(data.plan?'Изменить план':'Поставить план','plan','','primary'):''}</div>${reportOwner?'<p class="muted report-note">Общий план и выполнение по всей команде.</p>':''}${planProgress(team)}</section>`;
 }
+function overviewEconomicsPanel(selected,owner){
+ if(!can('admin','lead')||!S.management)return '';
+ const E=overviewEconomics(S,selected,owner),money=n=>n===null?'Нет данных':rub(n),pct=n=>n===null?'—':n.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%';
+ const end=selected?.end||shiftDays(S.date,1),start=selected?.start||'0001-01-01',P=productEconomics(financeScope(S,owner),start,end).totals;
+ const L=!owner&&(!selected||selected.start<=S.date&&S.date<selected.end)?liquidityMetrics(S):null;
+ const cards=[
+  ...(owner?[]:E.monthly?[
+   ['Расчётная чистая прибыль*',money(E.profit),E.profit<0?'rose':'mint'],
+   ['Рентабельность продаж*',pct(E.profitMargin),'lime'],
+   ['Рентабельность затрат*',pct(E.returnOnCosts),'sand']
+  ]:[['Денежный результат*',money(E.cashResult),E.cashResult<0?'rose':'mint']]),
+  ['LTV · фактические оплаты',money(E.ltv),'mint'],['Средний чек договора',money(E.averageDeal),'lime'],
+  ['Собираемость договоров',pct(E.collection),'sand'],['Повторные договоры · клиенты',pct(E.repeatRate),'slate'],
+  ['Маржа услуг · известные затраты',P.known?money(P.margin):'Нет данных','mint'],['Маржинальность услуг',P.coveredRevenue?pct(P.margin/P.coveredRevenue*100):'—','lime'],
+  ...(L?[['Прогноз остатка · 30 дней',money(L.forecastEnd),'sand'],['Покрытие обязательств деньгами',L.coverage===null?'—':pct(L.coverage*100),'slate']]:[])
+ ];
+ const basis=owner?'Показатели по текущему ответственному. Прибыль всей компании не распределяется по сотрудникам.':'* Управленческая оценка по внесённым данным: не бухгалтерская чистая прибыль. Налоги, взносы, себестоимость и другие затраты учитываются только при внесении в расходы; расчётная себестоимость услуг отдельно не вычитается, чтобы не задвоить расходы.';
+ const detail=owner?'':table(['Основание расчёта','Сумма'],[
+  ['Фактические поступления за период',rub(E.received)],
+  ['Учтённые прочие расходы',rub(E.expenses)],
+  ...(E.monthly?[['Начисленный ФОТ до удержаний',rub(E.payroll)],['Расчётная чистая прибыль*',rub(E.profit)]]:[['Фактически выплаченный ФОТ',rub(E.paidPayroll)],['Денежный результат*',rub(E.cashResult)]]),
+  ...(E.excludedPayrollExpenses?[['Записи расходов с категорией ФОТ / зарплата исключены как возможные дубли',rub(E.excludedPayrollExpenses)]]:[])
+ ]);
+ return sect('Финансовая аналитика',statsCards(cards)+detail+
+  '<p class="report-note">'+esc(basis)+(E.monthly?' ФОТ за полный месяц, в том числе предварительные начисления. Без расчёта ФОТ: '+E.missingPayroll+' учётных записей. Записей прочих расходов: '+E.expenseCount+'.':owner?'':' Для недели и всего времени показан денежный результат, без распределения месячных окладов.')+'</p>'+
+  '<p class="report-note">LTV — накопленные оплаты на одного платившего клиента (до конца выбранного периода или на сегодня, если период не завершён); клиентов: '+E.customerCount+'. Это историческое значение, не прогноз. Собираемость — оплаты по договорам выбранного периода до его окончания / сумма этих договоров. Повторные продажи — доля клиентов с двумя и более договорами за всю историю до этой даты. Маржа услуг по текущим суммам договоров: себестоимость известна для '+P.known+' из '+P.count+' договоров; без окладов и премий. Ликвидность — прогноз на сегодня, а не исторический остаток.</p>'+
+  (owner?'':'<div class="actions">'+button('ФОТ','overviewFinanceTab','payroll')+button('Расходы','overviewFinanceTab','expenses')+button('Маржа услуг','overviewFinanceTab','products')+button('Ликвидность','overviewFinanceTab','liquidity')+'</div>'));
+}
 function overviewContent(){
  const config=S.overview||defaultOverview,period=homePeriod||config.period,scope=homeScope||config.scope;
  const owner=scope==='mine'?S.me.id:scope.startsWith('employee:')?Number(scope.slice(9)):'';
@@ -235,6 +263,7 @@ function overviewContent(){
   return [metricLabels[key],value===null?'—':countKeys.includes(key)?value:rub(value),tone,value,!countKeys.includes(key)];
  });
  const panels={
+  economics:()=>overviewEconomicsPanel(selected,owner),
   manager:()=>can('admin','lead')?sect('Контроль руководителя',managerControl(owner)):'',
   plan:()=>sect(period==='week'?'План команды на неделю':'План команды на месяц',
     (owner?'<p class="report-note">Общий план и выполнение всей команды</p>':'')+planProgress(periodValues(period==='week'?'week':'month',period==='all'?S.date:homeDate||S.date))+button('Открыть отчёты','nav','reports','link')),
@@ -1147,6 +1176,7 @@ root.onclick=async e=>{
    case 'agentModel':await askAssistant(true);return;
    case 'agentClear':agentHistory=[];agentTopic='summary';draw('filters');return;
    case 'mgScenario':cashScenario=b.dataset.id;draw('filters');return;
+   case 'overviewFinanceTab':if(!can('admin','lead'))return;managementTab=b.dataset.id;managementMonth=(homeDate||S.date).slice(0,7);location.hash='management';draw('filters');return;
    case 'mgTab':managementTab=b.dataset.id;draw('filters');return;
    case 'mgPayrollDetails':payrollDetailUid=id;draw('filters');return;
    case 'mgShift':managementMonth=shiftMonth((managementMonth||S.date.slice(0,7))+'-01',id).slice(0,7);draw('filters');return;

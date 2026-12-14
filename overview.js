@@ -6,7 +6,7 @@ export const metricLabels={
  averageDeal:'Средняя сумма договора',averagePayment:'Средний платёж',averageClient:'Среднее поступление на платившего Клиента',
  averageDebt:'Средний долг по должникам'
 };
-export const panelLabels={manager:'Контроль руководителя',plan:'План команды',chart:'Динамика платежей',trend:'График поступлений',structure:'Структура оплат',team:'Поступления по сотрудникам',calendar:'Финансовый календарь',forecast:'Прогноз поступлений',alerts:'Ближайшие платежи и просрочки',tasks:'Мои открытые задачи'};
+export const panelLabels={economics:'Финансовая аналитика',manager:'Контроль руководителя',plan:'План команды',chart:'Динамика платежей',trend:'График поступлений',structure:'Структура оплат',team:'Поступления по сотрудникам',calendar:'Финансовый календарь',forecast:'Прогноз поступлений',alerts:'Ближайшие платежи и просрочки',tasks:'Мои открытые задачи'};
 const defaultMetrics=['allSigned','allReceived','allBalance','overdue','signed','received','newClients','averageDeal'];
 export const defaultOverview={
  period:'month',scope:'all',
@@ -25,7 +25,7 @@ export function overviewConfig(value){
    if(!item||!Object.hasOwn(labels,item.key)||keys.has(item.key)||typeof item.shown!=='boolean')return null;
    keys.add(item.key);
   }
-  return [...items.map(({key,shown})=>({key,shown})),...Object.keys(labels).filter(key=>!keys.has(key)).map(key=>({key,shown:false}))];
+  return [...items.map(({key,shown})=>({key,shown})),...Object.keys(labels).filter(key=>!keys.has(key)).map(key=>({key,shown:key==='economics'}))];
  }
  const metrics=widgets(value.metrics,metricLabels),panels=widgets(value.panels,panelLabels);
  return metrics&&panels?{period:value.period,scope:value.scope,metrics,panels}:null;
