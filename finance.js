@@ -507,3 +507,34 @@ export function monthlyProfitReport(data,month){
  const totalExpense=E.monthly?E.expenses+E.payroll+(E.refunds||0):null;
  return {...E,month,start,end,closed:end<=data.date,expenseRows,expenseGroups:[...grouped.values()].sort((a,b)=>b.cents-a.cents),salaries,missing,drafts,refundRows:refunds,paidPayrollRows,cashExpense,totalExpense};
 }
+
+// Independent premium review; does not create salary roles or payment records.
+export function premiumReview(data,uid,month){
+ if(!['admin','lead'].includes(data.me?.role)||!data.management)throw Error('Доступ ограничен');
+ if(!data.users.some(u=>u.id===uid))throw Error('Сотрудник не найден');
+ const M=data.management,profile=salaryProfile(data,uid,month),assigned=salaryRoleKeys(inferredSalaryScheme(profile));
+ // Preview a role without granting it or creating its base salary.
+ const d=profile?data:{...data,management:{...M,personnel:[...(M.personnel||[]),{uid,pay_scheme:'manual'}]}};
+ const project=salaryPreview(d,uid,month,'project_head'),mp=salaryPreview(d,uid,month,'mp'),lawyer=salaryPreview(d,uid,month,'lawyer');
+ const [start,end]=monthRange(month),within=x=>!!x&&x>=start&&x<end&&x<=data.date;
+ const assignments=new Map((M.salaryContracts||[]).map(x=>[x.contract,x])),facts=new Map((M.salaryPaymentFacts||[]).map(x=>[x.payment,x]));
+ const payments=orderedPayments(data).filter(x=>within(x.paid)),byContract=new Map();
+ for(const x of payments){const a=byContract.get(x.contract)||[];a.push(x);byContract.set(x.contract,a);}
+ const cases=(data.contracts||[]).filter(c=>!c.signed_on||c.signed_on<=data.date).map(c=>{
+  const a=assignments.get(c.id),pays=byContract.get(c.id)||[],taken=a?.taken_on||a?.accepted_on||a?.pretrial_on;
+  const ordinary=pays.reduce((n,x)=>n+x.cents-(facts.get(x.id)?.success_cents||0),0),success=pays.reduce((n,x)=>n+(facts.get(x.id)?.success_cents||0),0);
+  const unknown=pays.filter(x=>!facts.has(x.id)).length,completed=a?.result_on||a?.pretrial_on;
+  const amount=ordinary+success;
+  const valid=!!a?.lawyer_uid&&!!taken&&taken<end&&taken<=data.date&&!unknown;
+  return {id:c.id,client:c.client,num:c.num,signed:c.signed_on,recipient:a?.lawyer_uid||null,taken:taken||null,completed:completed||null,amount,ordinary,success,unknown,valid,premium:valid?Math.round(ordinary*.05)+Math.round(success*.1):null,payments:pays.map(x=>({id:x.id,date:x.paid,cents:x.cents,classified:facts.has(x.id),success:facts.get(x.id)?.success_cents||0}))};
+ });
+ return {month,assigned,project,mp,lawyer,cases};
+}
+export function profitPremiumCalculator(values){
+ const parse=v=>{const s=String(v??'').trim().replace(/[ \u00a0\u202f]/g,'').replace(',','.');if(!s||!/^[-]?\d{1,10}(?:\.\d{1,2})?$/.test(s))return null;const neg=s.startsWith('-'),[r,k='']=s.replace(/^-/,'').split('.');return (neg?-1:1)*(Number(r)*100+Number(k.padEnd(2,'0')));};
+ const direct=values.mode==='direct';
+ let profit,income=null,expense=null;
+ if(direct){profit=parse(values.profit);if(profit===null)return null;}
+ else{income=parse(values.income);expense=parse(values.expense);if(income===null||expense===null||income<0||expense<0)return null;profit=income-expense;}
+ return {profit,premium:Math.round(Math.max(0,profit)*.2),income,expense};
+}
