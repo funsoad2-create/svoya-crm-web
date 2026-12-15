@@ -462,7 +462,7 @@ export function overviewEconomics(data,period=null,owner=null){
  const allDeals=new Map();
  for(const c of scope.contracts.filter(c=>asOf(c.signed_on)))allDeals.set(c.client,(allDeals.get(c.client)||0)+1);
  const repeats=[...allDeals.values()].filter(n=>n>1).length;
- const result={received,agreed,collected,collection:agreed>0?collected/agreed*100:null,ltv,customerCount,averageDeal:signed.length?Math.round(agreed/signed.length):null,repeatRate:allDeals.size?repeats/allDeals.size*100:null,repeatClients:repeats,profit:null,profitMargin:null,returnOnCosts:null,cashResult:null,expenses:null,payroll:null,paidPayroll:null,missingPayroll:null,monthly:false,expenseCount:0,excludedPayrollExpenses:0};
+ const result={received,agreed,collected,collection:agreed>0?collected/agreed*100:null,ltv,customerCount,averageDeal:signed.length?Math.round(agreed/signed.length):null,repeatRate:allDeals.size?repeats/allDeals.size*100:null,repeatClients:repeats,profit:null,profitMargin:null,returnOnCosts:null,cashResult:null,expenses:null,payroll:null,paidPayroll:null,missingPayroll:null,monthly:false,expenseCount:0,excludedPayrollExpenses:0,refunds:null};
  if(owner)return result;
  // Salary is tracked in its own ledger. Explicit payroll-labelled expense
  // entries are excluded and disclosed to avoid counting the same salary twice.
@@ -471,7 +471,8 @@ export function overviewEconomics(data,period=null,owner=null){
  const other=expenses.filter(e=>!payrollCategory(e));
  result.expenses=total(other,'cents');result.expenseCount=other.length;result.excludedPayrollExpenses=total(expenses.filter(payrollCategory),'cents');
  result.paidPayroll=total((M.payments||[]).filter(p=>within(p.paid)),'cents');
- result.cashResult=received-result.expenses-result.paidPayroll;
+ result.refunds=total((M.salaryRefunds||[]).filter(r=>within(r.paid)),'cents');
+ result.cashResult=received-result.expenses-result.paidPayroll-result.refunds;
  const first=period?.start;
  const next=first&&new Date(Date.UTC(+first.slice(0,4),+first.slice(5,7),1)).toISOString().slice(0,10);
  result.monthly=!!first&&first.endsWith('-01')&&period.end===next&&first<=today;
@@ -479,10 +480,30 @@ export function overviewEconomics(data,period=null,owner=null){
   const month=first.slice(0,7),views=payrollView(data,month);
   result.missingPayroll=views.filter(v=>v.net===null).length;
   result.payroll=views.reduce((n,v)=>n+(v.net===null?0:v.net+v.deduction),0);
-  result.profit=received-result.expenses-result.payroll;
+  result.profit=received-result.expenses-result.payroll-result.refunds;
   result.profitMargin=received>0?result.profit/received*100:null;
-  const costs=result.expenses+result.payroll;
+  const costs=result.expenses+result.payroll+result.refunds;
   result.returnOnCosts=costs>0?result.profit/costs*100:null;
  }
  return result;
+}
+
+// Management-only monthly profit report; cash and accrued salary are separate views.
+export function monthlyProfitReport(data,month){
+ if(!['admin','lead'].includes(data.me?.role)||!data.management)throw Error('Доступ ограничен');
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Выберите месяц');
+ const [start,end]=monthRange(month),E=overviewEconomics(data,{start,end}),M=data.management;
+ const within=d=>!!d&&d>=start&&d<end&&d<=data.date;
+ const payrollCategory=e=>/^(фот|зарплата|заработная плата|оклад|аванс сотрудникам|выплата зарплаты)$/i.test(String(e.category||'').trim());
+ const expenseRows=(M.expenses||[]).filter(e=>within(e.paid)&&!payrollCategory(e));
+ const grouped=new Map();
+ for(const e of expenseRows){const key=e.category||'Прочее',g=grouped.get(key)||{category:key,count:0,cents:0};g.count++;g.cents+=e.cents;grouped.set(key,g);}
+ const views=E.monthly?payrollView(data,month):[];
+ const salaries=views.map(v=>({uid:v.u.id,name:v.u.name,gross:v.net===null?null:v.net+v.deduction,confirmed:!!v.saved?.confirmed,provisional:!!v.preview?.provisional,scheme:v.scheme}));
+ const missing=salaries.filter(v=>v.gross===null),drafts=salaries.filter(v=>v.gross!==null&&!v.confirmed);
+ const refunds=(M.salaryRefunds||[]).filter(r=>within(r.paid));
+ const paidPayrollRows=(M.payments||[]).filter(p=>within(p.paid));
+ const cashExpense=E.expenses+E.paidPayroll+(E.refunds||0);
+ const totalExpense=E.monthly?E.expenses+E.payroll+(E.refunds||0):null;
+ return {...E,month,start,end,closed:end<=data.date,expenseRows,expenseGroups:[...grouped.values()].sort((a,b)=>b.cents-a.cents),salaries,missing,drafts,refundRows:refunds,paidPayrollRows,cashExpense,totalExpense};
 }
