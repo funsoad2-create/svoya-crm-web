@@ -328,6 +328,8 @@ function refundAdjustments(data,uid,month){
  }
  return {items,warnings,eligible,bonus};
 }
+let sequentialPayrollEnabled=true;
+export function configureSequentialPayroll(enabled){sequentialPayrollEnabled=enabled===true;}
 export function salaryPreview(data,uid,month,roleOverride=null){
  const M=data.management||{},p=salaryProfile(data,uid,month),scheme=roleOverride||inferredSalaryScheme(p),keys=salaryRoleKeys(scheme);
  if(!keys.length||!p)return null;
@@ -382,10 +384,25 @@ export function salaryPreview(data,uid,month,roleOverride=null){
    const all=scope.mode==='all',ids=(v)=>new Set(Array.isArray(v)?v:JSON.parse(v||'[]')),contractIds=ids(scope.contracts_json),expenseIds=ids(scope.expenses_json),payrollIds=ids(scope.payroll_json);
    receipts=payments.filter(x=>inMonth(x.paid)&&(all||contractIds.has(x.contract))).reduce((n,x)=>n+x.cents,0);
    const expense=(M.expenses||[]).filter(x=>inMonth(x.paid)&&(all?!payrollCategory(x):expenseIds.has(x.id))).reduce((n,x)=>n+x.cents,0);
-   const payroll=(M.payments||[]).filter(x=>inMonth(x.paid)&&(all||payrollIds.has(x.id))).reduce((n,x)=>n+x.cents,0);
+   const paidRows=(M.payments||[]).filter(x=>!x.voided&&inMonth(x.paid)&&(all||payrollIds.has(x.id)));
+   // First settle the other roles, then calculate the head's profit bonus.
+   // Replace own current-period payouts by the earned non-head compensation,
+   // so paying it does not change the bonus a second time.
+   const priorRoles=salaryRoleKeys(inferredSalaryScheme(p)).filter(k=>k!=='project_head');
+   const sequential=(data.sequentialPayrollPreview===true||sequentialPayrollEnabled)&&priorRoles.includes('mp')&&salaryRoleKeys(inferredSalaryScheme(p)).includes('project_head');
+   let payroll=paidRows.reduce((n,x)=>n+x.cents,0),sequence=null;
+   if(sequential){
+    const stages=priorRoles.map(k=>salaryPreview(data,uid,month,k));
+    const priorGross=stages.reduce((n,x)=>n+(x?.gross||0),0);
+    const ownPaid=paidRows.filter(x=>x.uid===uid&&x.month===month).reduce((n,x)=>n+x.cents,0);
+    const otherPaid=payroll-ownPaid;
+    payroll=otherPaid+priorGross;
+    sequence={stages:stages.map(x=>({scheme:x.scheme,base:x.base,premium:x.autoBonus,gross:x.gross,eligible:x.eligible})),priorGross,otherPaid,ownPaid};
+    if(stages.some(x=>!x?.eligible)){eligible=false;warnings.push('Сначала завершите расчёт предыдущих должностей, затем премию руководителя.');}
+   }
    const refunds=(M.salaryRefunds||[]).filter(x=>inMonth(x.paid)&&(all||contractIds.has(x.contract))).reduce((n,x)=>n+x.cents,0);
    const profit=receipts-expense-payroll-refunds;
-   projectBreakdown={receipts,expense,payroll,refunds,profit,scopeConfirmed:!!scope.confirmed};
+   projectBreakdown={receipts,expense,payroll,refunds,profit,scopeConfirmed:!!scope.confirmed,...(sequence?{sequence}:{})};
    add(null,null,'Чистая прибыль проекта · 20%',profit,Math.round(Math.max(0,profit)*.2));
   }
  }
@@ -514,7 +531,7 @@ export function premiumReview(data,uid,month){
  if(!data.users.some(u=>u.id===uid))throw Error('Сотрудник не найден');
  const M=data.management,profile=salaryProfile(data,uid,month),assigned=salaryRoleKeys(inferredSalaryScheme(profile));
  // Preview a role without granting it or creating its base salary.
- const d=profile?data:{...data,management:{...M,personnel:[...(M.personnel||[]),{uid,pay_scheme:'manual'}]}};
+ const d={...(profile?data:{...data,management:{...M,personnel:[...(M.personnel||[]),{uid,pay_scheme:'manual'}]}}),sequentialPayrollPreview:true};
  const project=salaryPreview(d,uid,month,'project_head'),mp=salaryPreview(d,uid,month,'mp'),lawyer=salaryPreview(d,uid,month,'lawyer');
  const [start,end]=monthRange(month),within=x=>!!x&&x>=start&&x<end&&x<=data.date;
  const assignments=new Map((M.salaryContracts||[]).map(x=>[x.contract,x])),facts=new Map((M.salaryPaymentFacts||[]).map(x=>[x.payment,x]));
