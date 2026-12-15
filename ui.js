@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=finance40';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,motivationRoles,salaryRoleKeys,salaryRoleScheme,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics,monthlyProfitReport,premiumReview,profitPremiumCalculator} from './finance.js?v=finance40';
+import {request} from './connection.js?v=finance41';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,motivationRoles,salaryRoleKeys,salaryRoleScheme,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics,monthlyProfitReport,premiumReview,profitPremiumCalculator} from './finance.js?v=finance41';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0,premiumUid=0,premiumCasesFilter='all',premiumSearch='',premiumInputs=new Map();
@@ -690,7 +690,7 @@ function payrollDetailContent(v,month,start,end){
   (has?table(['Расчётный показатель','Сумма'],[['База фактических поступлений',money(provisional?preview.receipts:v.receipts)],['Доплаты',rub(v.bonus)],['Удержания / корректировки',rub(v.deduction)],['Уже выплачено',rub(v.paid)],['Остаток к выплате',rub(shownNet-v.paid)]]):'')+
   (calc?.warnings||preview?.warnings||[]).map(w=>'<p class="report-note">'+esc(w)+'</p>').join('')+
   '<h3>Основания премий по договорам</h3>'+table(['Клиент','Должность / основание','Дата этапа','База','Премия'],(calc?.items||[]).map(x=>[esc(x.clientName||cname(S.contracts.find(c=>c.id===x.contract)?.client)),esc((x.role?x.role+' · ':'')+x.label),x.date?dt(x.date):'За месяц',rub(x.basis),rub(x.cents)]),saved?.confirmed&&!calc?'Подробные основания старой ведомости не сохранены.':'Нет сохранённых премиальных событий за период')+
-  '<h3>Выплаты за расчётный месяц</h3>'+table(['Дата','Тип','Сумма','Комментарий'],S.management.payments.filter(p=>p.uid===u.id&&p.month===month).map(p=>[dt(p.paid),esc(p.kind),rub(p.cents),esc(p.note)])));
+  '<h3>Выплаты за расчётный месяц</h3>'+table(['Дата','Тип','Сумма','Комментарий','Действие'],S.management.payments.filter(p=>p.uid===u.id&&p.month===month).map(p=>[dt(p.paid),esc(p.kind),rub(p.cents),esc(p.note),button('Удалить','mgPaymentDelete',p.id)])));
 }
 function premiumSelected(){
  const active=S.users.filter(u=>u.active);
@@ -800,7 +800,7 @@ function managementContent(){
 
     return [esc(u.name)+'<small class="muted"> · '+esc(salarySchemes[scheme]||'Должность не назначена')+'</small>'+breakdown,provisional?rub(preview.base):v.base===null?'—':rub(v.base),saved?.confirmed&&v.rate?v.rate/100+'%':salaryRoleKeys(scheme).includes('mp')?'10–13% по ступеням':'—',provisional?rub(preview.receipts):v.receipts!=null?rub(v.receipts):'—',provisional?rub(preview.autoBonus):v.auto===null?'—':rub(v.auto),rub(v.bonus),rub(v.deduction),shownNet===null?'—':rub(shownNet),rub(v.paid),shownNet===null?'—':rub(shownNet-v.paid),saved?.confirmed?'Подтверждено':provisional?'Предварительно · подтвердить ОЮУ':live?(saved?'Авторасчёт · черновик':'Предварительно'):(saved?'Требуется пересчёт':'Не рассчитано'),
      '<div class="actions">'+button('Расшифровка','mgPayrollDetails',u.id)+button('Должность','mgSalaryRole',u.id)+(saved?.confirmed?button('Корректировать','mgPayrollReopen',u.id):(provisional?button('Подтвердить ОЮУ','mgSalaryProject','','primary'):button(saved?'Изменить':'Рассчитать','mgPayroll',u.id)))+(saved&&net!==null&&saved.net>v.paid&&(saved.confirmed||live&&saved.net===net)?button('Выплата','mgPayment',u.id,'primary'):'')+'</div>'+warnings.map(w=>'<small class="report-note">'+esc(w)+'</small>').join('')];
-   })))+(detail?payrollDetailContent(detail,month,start,end):'')+sect('История выплат за расчётный месяц',table(['Дата выплаты','Сотрудник','Тип','Сумма','Комментарий'],M.payments.filter(p=>p.month===month).map(p=>[dt(p.paid),esc(uname(p.uid)),esc(p.kind),rub(p.cents),esc(p.note)])));
+   })))+(detail?payrollDetailContent(detail,month,start,end):'')+sect('История выплат за расчётный месяц',table(['Дата выплаты','Сотрудник','Тип','Сумма','Комментарий','Действие'],M.payments.filter(p=>p.month===month).map(p=>[dt(p.paid),esc(uname(p.uid)),esc(p.kind),rub(p.cents),esc(p.note),button('Удалить','mgPaymentDelete',p.id)])));
  }
 
  if(managementTab==='goals')return head+`<section><div class="line"><h2>Цели и планы месяца</h2>${button('+ Цель','mgGoal','','primary')}</div><div class="mg-goals">${goalCards||none('Добавьте первую цель')}</div></section>`;
@@ -1073,6 +1073,10 @@ if(act.startsWith('mg')){
 
  }else if(act==='mgPayrollReopen'){
   if(!pay)return;title='Открыть начисление для корректировки';extra={op:'payrollReopen',uid:id,month,revision:pay.revision};fields='<p>Выплаты сохранятся. После корректировки необходимо повторно подтвердить начисление.</p>';
+ }else if(act==='mgPaymentDelete'){
+  const payment=M.payments.find(p=>p.id===id);if(!payment)return;
+  title='Удалить ошибочную выплату ЗП';extra={op:'payrollPaymentDelete',id:payment.id,ref:payment.ref};
+  fields='<p><b>'+esc(uname(payment.uid))+'</b> · '+esc(payment.kind)+' · '+rub(payment.cents)+'<br>Дата выплаты: '+dt(payment.paid)+' · расчётный месяц: '+esc(payment.month)+'</p>'+field('Причина удаления','reason','text','','maxlength="500"')+'<p class="report-note">Отменяется только запись ошибочной выплаты. Начисление зарплаты сохраняется; остаток к выплате и денежные показатели пересчитываются. Реальный банковский перевод не отменяется. Действие останется в журнале.</p><label><input type="checkbox" name="confirm" required> Подтверждаю удаление ошибочной записи</label>';
  }else if(act==='mgPayment'){
   if(!pay)return;title='Учесть выплату · '+uname(id);extra={op:'payrollPayment',uid:id,month,ref:crypto.randomUUID()};
   fields='<p>Остаток к выплате: <b>'+rub(pay.net-payrollPaid(id,month))+'</b></p>'+options('Тип выплаты','kind',['Аванс','Зарплата','Прочая выплата'].map(x=>[x,x]),'Аванс')+field('Сумма, ₽','amount','number','','min="0.01" step="0.01" max="'+(pay.net-payrollPaid(id,month))/100+'"')+field('Фактическая дата','paid','date',S.date,'max="'+S.date+'"')+textArea('Комментарий','note');
@@ -1203,6 +1207,7 @@ $('#form').onsubmit=async e=>{
    data.confirmed=data.confirmed==='on';
   }
   if(act==='management'&&data.op==='payroll')data.confirmed=data.confirmed==='on';
+  if(act==='management'&&data.op==='payrollPaymentDelete')data.confirm=data.confirm==='on';
   if(act==='management'&&data.op==='contractProduct')data.refreshCost=data.refreshCost==='on';
   if(act==='management'&&data.op==='cashObligation')data.settled=data.settled==='on';
   if(['contract','task'].includes(act)&&!data.internal&&!S.clients.some(c=>String(c.id)===String(data.client)))throw new Error('Выберите клиента из результатов поиска');
