@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=finance37';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,motivationRoles,salaryRoleKeys,salaryRoleScheme,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance37';
+import {request} from './connection.js?v=finance38';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,motivationRoles,salaryRoleKeys,salaryRoleScheme,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance38';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
@@ -673,17 +673,20 @@ function salaryContractsTable(query){
 }
 function payrollDetailContent(v,month,start,end){
  const {u,saved,preview,live,net}=v,scheme=v.scheme||'manual',money=n=>n==null?'—':rub(n);
- let calc=live?preview:null;
+ const provisional=!!(preview?.provisional&&!saved?.confirmed),shownNet=provisional?preview.gross+v.bonus-v.deduction:net;
+ let calc=live||provisional?preview:null;
  if(saved?.confirmed&&saved.calculation){try{calc=JSON.parse(saved.calculation)}catch{}}
- const profile=salaryProfile(S,u.id,month),has=net!=null;
- const parts=calc?.parts||(!has?[]:[{scheme,base:v.base,autoBonus:v.auto,gross:(v.base||0)+(v.auto||0)}]);
+ const profile=salaryProfile(S,u.id,month),has=shownNet!=null;
+ const parts=calc?.parts||(!has?[]:[{scheme,base:provisional?preview.base:v.base,autoBonus:provisional?preview.autoBonus:v.auto,gross:provisional?preview.gross:(v.base||0)+(v.auto||0)}]);
  const rule=p=>saved?.confirmed&&calc?.ruleVersion!==2?'Правила ранее подтверждённой ведомости':({mp:'50 000 ₽ + прогрессивные 10–13% с первых оплат новых договоров; удержания за возвраты',call:'1 000 / 1 500 / 2 000 ₽ за договор с первой оплатой',lawyer:'60 000 ₽ + 5% от прихода по взятым делам + 10% от оплаченного гонорара успеха',call_head:'500 ₽ за каждый заключённый договор с КЦ',project_head:'40 000 ₽ + 20% от чистой прибыли ОЮУ'})[p.scheme]||'Должность не назначена';
  return sect('Расшифровка ФОТ · '+u.name,
   '<div class="line"><div><b>'+dt(start)+' — '+dt(shiftDays(end,-1))+'</b><small class="muted" style="display:block">Данные CRM на '+dt(S.date)+' · '+(saved?.confirmed?'Подтверждённый расчёт':has?'Предварительный расчёт':'Условия не заданы')+'</small></div><div class="actions">'+button('Выбрать должность','mgSalaryRole',u.id)+button('Закрыть','mgPayrollDetails',0)+'</div></div>'+
   '<p class="report-note">Схема: '+esc(salarySchemes[scheme]||'Должность не назначена')+(profile?.role_month?' · действует с '+esc(profile.role_month):'')+'. '+(profile?.started?'Дата начала работы: '+dt(profile.started)+'. ':'Дата начала работы не указана. ')+'Суммы до налогов, без автоматического расчёта отработанного времени.</p>'+
-  statsCards([['Оклад',money(v.base),'lime'],['Автопремия',money(v.auto),'mint'],['Расчёт к выплате',money(net),'sand'],['Остаток',net==null?'—':rub(net-v.paid),'rose']])+
+  statsCards([['Оклад',money(provisional?preview.base:v.base),'lime'],['Автопремия',money(provisional?preview.autoBonus:v.auto),'mint'],[provisional?'Предварительное начисление':'Расчёт к выплате',money(shownNet),'sand'],['Остаток',shownNet==null?'—':rub(shownNet-v.paid),'rose']])+
+  (calc?.projectBreakdown?table(['Расчёт премии ОЮУ','Сумма'],[['Фактический приход',rub(calc.projectBreakdown.receipts)],['Прочие расходы',rub(calc.projectBreakdown.expense)],['Фактические выплаты ФОТ',rub(calc.projectBreakdown.payroll)],['Возвраты',rub(calc.projectBreakdown.refunds)],['Чистая прибыль',rub(calc.projectBreakdown.profit)],['Премия 20%',rub(Math.round(Math.max(0,calc.projectBreakdown.profit)*.2))]]):'')+
+  (provisional?button('Подтвердить состав ОЮУ','mgSalaryProject','','primary'):'')+
   (has?table(['Должность','Правило начисления','Оклад','Премия','Итого до корректировок'],parts.map(p=>[esc(salarySchemes[p.scheme]),esc(rule(p)),money(p.base),money(p.autoBonus),money(p.gross)])):'<p class="report-note">Назначьте должность по мотивации и подтвердите недостающие данные; отсутствие расчёта не означает нулевую зарплату.</p>')+
-  (has?table(['Расчётный показатель','Сумма'],[['База фактических поступлений',money(v.receipts)],['Доплаты',rub(v.bonus)],['Удержания / корректировки',rub(v.deduction)],['Уже выплачено',rub(v.paid)],['Остаток к выплате',rub(net-v.paid)]]):'')+
+  (has?table(['Расчётный показатель','Сумма'],[['База фактических поступлений',money(provisional?preview.receipts:v.receipts)],['Доплаты',rub(v.bonus)],['Удержания / корректировки',rub(v.deduction)],['Уже выплачено',rub(v.paid)],['Остаток к выплате',rub(shownNet-v.paid)]]):'')+
   (calc?.warnings||preview?.warnings||[]).map(w=>'<p class="report-note">'+esc(w)+'</p>').join('')+
   '<h3>Основания премий по договорам</h3>'+table(['Клиент','Должность / основание','Дата этапа','База','Премия'],(calc?.items||[]).map(x=>[esc(x.clientName||cname(S.contracts.find(c=>c.id===x.contract)?.client)),esc((x.role?x.role+' · ':'')+x.label),x.date?dt(x.date):'За месяц',rub(x.basis),rub(x.cents)]),saved?.confirmed&&!calc?'Подробные основания старой ведомости не сохранены.':'Нет сохранённых премиальных событий за период')+
   '<h3>Выплаты за расчётный месяц</h3>'+table(['Дата','Тип','Сумма','Комментарий'],S.management.payments.filter(p=>p.uid===u.id&&p.month===month).map(p=>[dt(p.paid),esc(p.kind),rub(p.cents),esc(p.note)])));
@@ -728,18 +731,19 @@ function managementContent(){
   const views=payrollView(S,month),detail=views.find(v=>v.u.id===payrollDetailUid);
   const calculated=views.filter(v=>v.net!==null),totalNet=calculated.reduce((n,v)=>n+v.net,0),totalGross=calculated.reduce((n,v)=>n+v.net+v.deduction,0);
   return head+sect('Фонд оплаты труда · автоматический расчёт',statsCards([['Расчётное начисление',rub(totalGross),'lime'],['Расчёт к выплате',rub(totalNet),'mint'],['Выплачено',rub(paid),'sand'],['Остаток к выплате',rub(totalNet-paid),'rose']])+
-   '<p class="report-note">Неподтверждённые суммы пересчитываются по данным CRM. Для выплаты сохраните черновик. Подтверждённые начисления не меняются. Оклады указаны за полный месяц; НДФЛ, взносы и неполное рабочее время автоматически не рассчитываются.</p>'+
+   '<p class="report-note">Неподтверждённые суммы пересчитываются по данным CRM. Предварительные суммы ОЮУ до подтверждения состава не входят в общий итог ФОТ. Для выплаты сохраните черновик. Подтверждённые начисления не меняются. Оклады указаны за полный месяц; НДФЛ, взносы и неполное рабочее время автоматически не рассчитываются.</p>'+
    '<div class="payroll-period"><label>Расчётный месяц<input type="month" id="payrollMonth" value="'+esc(month)+'"></label><label>Расшифровка сотрудника<select id="payrollPerson"><option value="0">Выберите сотрудника</option>'+views.map(v=>'<option value="'+v.u.id+'" '+(v.u.id===payrollDetailUid?'selected':'')+'>'+esc(v.u.name)+'</option>').join('')+'</select></label><small>Период: '+dt(start)+' — '+dt(shiftDays(end,-1))+'</small></div>'+
    '<div class="actions">'+button('Рассчитать и сохранить черновики','mgPayrollAuto','','primary')+button('Скачать расчёт Excel','mgExport')+button('Правила и договоры','mgTab','motivation')+'</div>'+
    table(['Сотрудник / схема','Оклад','Ставка МП','Приход ДС','Автопремия','Доплаты','Удержания','К выплате','Выплачено','Остаток','Статус','Действие'],views.map(v=>{
     const {u,saved,preview,live,net}=v,scheme=saved?.confirmed?saved.scheme:preview?.scheme||saved?.scheme||'manual';
     const warnings=live?preview.warnings:preview&&!preview.eligible?preview.warnings:[];
-    let parts=live?preview.parts:null;
+    const provisional=!!(preview?.provisional&&!saved?.confirmed),shownNet=provisional?preview.gross+v.bonus-v.deduction:net;
+    let parts=live||provisional?preview.parts:null;
     if(saved?.confirmed&&saved.calculation){try{parts=JSON.parse(saved.calculation).parts}catch{}}
     const breakdown=parts?.map(p=>'<small style="display:block">'+esc(salarySchemes[p.scheme])+': '+rub(p.gross)+'</small>').join('')||'';
 
-    return [esc(u.name)+'<small class="muted"> · '+esc(salarySchemes[scheme]||'Должность не назначена')+'</small>'+breakdown,v.base===null?'—':rub(v.base),saved?.confirmed&&v.rate?v.rate/100+'%':salaryRoleKeys(scheme).includes('mp')?'10–13% по ступеням':'—',v.receipts!=null?rub(v.receipts):'—',v.auto===null?'—':rub(v.auto),rub(v.bonus),rub(v.deduction),net===null?'—':rub(net),rub(v.paid),net===null?'—':rub(net-v.paid),saved?.confirmed?'Подтверждено':live?(saved?'Авторасчёт · черновик':'Предварительно'):(saved?'Требуется пересчёт':'Не рассчитано'),
-     '<div class="actions">'+button('Расшифровка','mgPayrollDetails',u.id)+button('Должность','mgSalaryRole',u.id)+(saved?.confirmed?button('Корректировать','mgPayrollReopen',u.id):button(saved?'Изменить':'Рассчитать','mgPayroll',u.id))+(saved&&net!==null&&saved.net>v.paid&&(saved.confirmed||live&&saved.net===net)?button('Выплата','mgPayment',u.id,'primary'):'')+'</div>'+warnings.map(w=>'<small class="report-note">'+esc(w)+'</small>').join('')];
+    return [esc(u.name)+'<small class="muted"> · '+esc(salarySchemes[scheme]||'Должность не назначена')+'</small>'+breakdown,provisional?rub(preview.base):v.base===null?'—':rub(v.base),saved?.confirmed&&v.rate?v.rate/100+'%':salaryRoleKeys(scheme).includes('mp')?'10–13% по ступеням':'—',provisional?rub(preview.receipts):v.receipts!=null?rub(v.receipts):'—',provisional?rub(preview.autoBonus):v.auto===null?'—':rub(v.auto),rub(v.bonus),rub(v.deduction),shownNet===null?'—':rub(shownNet),rub(v.paid),shownNet===null?'—':rub(shownNet-v.paid),saved?.confirmed?'Подтверждено':provisional?'Предварительно · подтвердить ОЮУ':live?(saved?'Авторасчёт · черновик':'Предварительно'):(saved?'Требуется пересчёт':'Не рассчитано'),
+     '<div class="actions">'+button('Расшифровка','mgPayrollDetails',u.id)+button('Должность','mgSalaryRole',u.id)+(saved?.confirmed?button('Корректировать','mgPayrollReopen',u.id):(provisional?button('Подтвердить ОЮУ','mgSalaryProject','','primary'):button(saved?'Изменить':'Рассчитать','mgPayroll',u.id)))+(saved&&net!==null&&saved.net>v.paid&&(saved.confirmed||live&&saved.net===net)?button('Выплата','mgPayment',u.id,'primary'):'')+'</div>'+warnings.map(w=>'<small class="report-note">'+esc(w)+'</small>').join('')];
    })))+(detail?payrollDetailContent(detail,month,start,end):'')+sect('История выплат за расчётный месяц',table(['Дата выплаты','Сотрудник','Тип','Сумма','Комментарий'],M.payments.filter(p=>p.month===month).map(p=>[dt(p.paid),esc(uname(p.uid)),esc(p.kind),rub(p.cents),esc(p.note)])));
  }
 
@@ -970,7 +974,7 @@ if(act.startsWith('mg')){
   const inPeriod=x=>x.paid&&x.paid.slice(0,7)===month;
   const paidContracts=new Set(S.payments.filter(inPeriod).map(p=>p.contract));for(const r of M.salaryRefunds||[])if(inPeriod(r))paidContracts.add(r.contract);
   title='Приход и расход ОЮУ · '+month;extra={op:'salaryProjectScope',month,revision:scope?.revision||0};
-  fields=options('Состав проекта','mode',[['','Выберите вариант'],['all','Вся эта CRM относится к ОЮУ'],['selected','Только выбранные договоры и расходы']],scope?.mode||'')+
+  fields=options('Состав проекта','mode',[['','Выберите вариант'],['all','Вся эта CRM относится к ОЮУ'],['selected','Только выбранные договоры и расходы']],scope?.mode||'all')+
   '<p class="report-note">Суммы берутся из фактических платежей. В режиме всей CRM ФОТ берётся из журнала выплат сотрудникам, не повторно из категории ФОТ в расходах. Если это не подходит, выберите конкретные записи.</p>'+
   '<details><summary>Договоры с оплатами / возвратами</summary>'+S.contracts.filter(c=>paidContracts.has(c.id)||ids('contracts_json').has(c.id)).map(c=>check('contracts',c.id,cname(c.client)+' · '+c.num,ids('contracts_json').has(c.id))).join('')+'</details>'+
   '<details><summary>Фактические расходы</summary>'+(M.expenses||[]).filter(inPeriod).map(x=>check('expenses',x.id,dt(x.paid)+' · '+x.category+' · '+rub(x.cents),ids('expenses_json').has(x.id))).join('')+'</details>'+

@@ -334,12 +334,12 @@ export function salaryPreview(data,uid,month,roleOverride=null){
  if(!roleOverride&&keys.length>1){
   const results=keys.map(k=>salaryPreview(data,uid,month,k)),refund=keys.includes('mp')?{items:[],warnings:[],eligible:true,bonus:0}:refundAdjustments(data,uid,month);
   const gross=results.reduce((n,r)=>n+(r?.gross||0),0)+refund.bonus;
-  return {ruleVersion:2,scheme,eligible:results.every(r=>r?.eligible)&&refund.eligible&&gross>=0,base:results.reduce((n,r)=>n+(r?.base||0),0),receipts:(results.find(r=>r?.scheme==='mp')||results.find(r=>r?.scheme==='lawyer')||results.find(r=>r?.scheme==='project_head'))?.receipts||0,rate:0,autoBonus:results.reduce((n,r)=>n+(r?.autoBonus||0),0)+refund.bonus,gross,items:[...results.flatMap(r=>(r?.items||[]).map(x=>({...x,role:motivationRoles[r.scheme]}))),...refund.items.map(x=>({...x,role:motivationRoles.mp}))],warnings:[...new Set([...results.flatMap(r=>r?.warnings||[]),...refund.warnings,...(gross<0?['Удержания превышают начисления; требуется проверка.']:[])])],parts:results.map(r=>({scheme:r.scheme,base:r.base,receipts:r.receipts,autoBonus:r.autoBonus,gross:r.gross,eligible:r.eligible}))};
+  return {ruleVersion:2,scheme,projectBreakdown:results.find(r=>r?.projectBreakdown)?.projectBreakdown||null,provisional:results.some(r=>r?.provisional)&&results.every(r=>r?.eligible||r?.provisional)&&refund.eligible&&gross>=0,eligible:results.every(r=>r?.eligible)&&refund.eligible&&gross>=0,base:results.reduce((n,r)=>n+(r?.base||0),0),receipts:(results.find(r=>r?.scheme==='mp')||results.find(r=>r?.scheme==='lawyer')||results.find(r=>r?.scheme==='project_head'))?.receipts||0,rate:0,autoBonus:results.reduce((n,r)=>n+(r?.autoBonus||0),0)+refund.bonus,gross,items:[...results.flatMap(r=>(r?.items||[]).map(x=>({...x,role:motivationRoles[r.scheme]}))),...refund.items.map(x=>({...x,role:motivationRoles.mp}))],warnings:[...new Set([...results.flatMap(r=>r?.warnings||[]),...refund.warnings,...(gross<0?['Удержания превышают начисления; требуется проверка.']:[])])],parts:results.map(r=>({scheme:r.scheme,base:r.base,receipts:r.receipts,autoBonus:r.autoBonus,gross:r.gross,eligible:r.eligible}))};
  }
  const [from,to]=monthRange(month),base=scheme==='mp'?5000000:scheme==='lawyer'?6000000:scheme==='project_head'?4000000:0;
  const inMonth=date=>!!date&&date>=from&&date<to&&date<=data.date;
  const inside=date=>inMonth(date)&&(!p.started||date>=p.started);
- const warnings=[],items=[];let receipts=0,autoBonus=0,eligible=true;
+ const warnings=[],items=[];let receipts=0,autoBonus=0,eligible=true,projectBreakdown=null;
  const contracts=new Map((data.contracts||[]).map(c=>[c.id,c])),assignments=new Map((M.salaryContracts||[]).map(a=>[a.contract,a])),amounts=new Map();
  for(const d of data.dues||[])amounts.set(d.contract,(amounts.get(d.contract)||0)+d.cents);
  if(from>data.date||(p.started&&p.started>=to)||p.employment==='Уволен')return {ruleVersion:2,scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,gross:0,items,warnings:['Нет подтверждённого периода работы для автоматического расчёта.']};
@@ -375,9 +375,9 @@ export function salaryPreview(data,uid,month,roleOverride=null){
  }else if(scheme==='call_head'){
   for(const c of contracts.values())if(inside(c.signed_on)&&assignments.get(c.id)?.call_uid)add(c.id,c.signed_on,'Заключённый договор с КЦ',amounts.get(c.id)||0,50000);
  }else if(scheme==='project_head'){
-  const scope=(M.salaryProjectScopes||[]).find(s=>s.month===month);
-  if(!scope?.confirmed){eligible=false;warnings.push('Не подтверждён состав фактических приходов и расходов проекта ОЮУ за месяц.');}
-  else{
+  const scope=(M.salaryProjectScopes||[]).find(s=>s.month===month)||{mode:'all',confirmed:0};
+  if(!scope.confirmed){eligible=false;warnings.push('Предварительно: расчёт по всем фактическим приходам и расходам CRM. Для сохранения ведомости подтвердите, что эти данные относятся к ОЮУ.');}
+  {
    const payrollCategory=e=>/^(фот|зарплата|заработная плата|оклад|аванс сотрудникам|выплата зарплаты)$/i.test(String(e.category||'').trim());
    const all=scope.mode==='all',ids=(v)=>new Set(Array.isArray(v)?v:JSON.parse(v||'[]')),contractIds=ids(scope.contracts_json),expenseIds=ids(scope.expenses_json),payrollIds=ids(scope.payroll_json);
    receipts=payments.filter(x=>inMonth(x.paid)&&(all||contractIds.has(x.contract))).reduce((n,x)=>n+x.cents,0);
@@ -385,12 +385,13 @@ export function salaryPreview(data,uid,month,roleOverride=null){
    const payroll=(M.payments||[]).filter(x=>inMonth(x.paid)&&(all||payrollIds.has(x.id))).reduce((n,x)=>n+x.cents,0);
    const refunds=(M.salaryRefunds||[]).filter(x=>inMonth(x.paid)&&(all||contractIds.has(x.contract))).reduce((n,x)=>n+x.cents,0);
    const profit=receipts-expense-payroll-refunds;
+   projectBreakdown={receipts,expense,payroll,refunds,profit,scopeConfirmed:!!scope.confirmed};
    add(null,null,'Чистая прибыль проекта · 20%',profit,Math.round(Math.max(0,profit)*.2));
   }
  }
  if(scheme==='mp'||!roleOverride){const refund=refundAdjustments(data,uid,month);eligible=eligible&&refund.eligible;autoBonus+=refund.bonus;items.push(...refund.items);warnings.push(...refund.warnings);}
  if(base+autoBonus<0){eligible=false;warnings.push('Удержания превышают начисления; требуется проверка.');}
- return {ruleVersion:2,scheme,eligible,base,receipts,rate:0,autoBonus,items,warnings:[...new Set(warnings)],gross:base+autoBonus};
+ return {ruleVersion:2,scheme,eligible,base,receipts,rate:0,autoBonus,items,warnings:[...new Set(warnings)],gross:base+autoBonus,projectBreakdown,provisional:!!projectBreakdown&&!projectBreakdown.scopeConfirmed};
 }
 
 // All dashboard, export and liquidity totals use the same live payroll source.
