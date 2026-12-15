@@ -1,5 +1,5 @@
-import {request} from './connection.js?v=finance35';
-import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance35';
+import {request} from './connection.js?v=finance36';
+import {financePeriod,financeScope,overviewNumbers,installmentPlan,managementReport,reportWorkbook,managementAnalytics,cashForecast,resolveAssistantQuestion,assistantSelectedMonth,assistantDialogue,salaryPreview,salarySchemes,inferredSalaryScheme,salaryProfile,salaryHasRole,payrollView,productEconomics,liquidityMetrics,overviewEconomics} from './finance.js?v=finance36';
 import {defaultOverview,metricLabels,panelLabels,overviewPeriods,overviewScopes} from './overview.js';
 const $=s=>document.querySelector(s),root=$('#root'),modal=$('#modal');
 let payrollDetailUid=0;
@@ -829,6 +829,18 @@ if(k==='team'&&can('admin'))actions.push(button('+ Сотрудник','user',''
 root.innerHTML=`<div class="layout"><aside><div class="brand"><img class="mark" src="./avocado.svg" width="44" height="44" alt="">Своя <small>CRM</small></div><nav>${Object.entries(tabs).filter(([key])=>!['audit','management'].includes(key)||can('admin','lead')).map(([key,title])=>key==='debt'&&can('admin','lead')?button(title+' · '+new Set(criticalDebts().map(d=>d.client)).size,'nav',key,key===active?'active':''):button(title,'nav',key,key===active?'active':'')).join('')}</nav><div class="profile"><b>${esc(S.me.name)}</b><small>${esc(S.roles[S.me.role])}</small>${button('Сменить пароль','password')}${button('Выйти','logout')}</div></aside><article class="view-${k}${motion?' motion-'+motion:''}"><div class="top"><span>${k==='client'?button('← Клиенты','nav','clients','link'):'Рабочее пространство'}</span><div class="top-side">${notificationArea()}<span>${info.demo?'<span class="pill">Демонстрационная база</span> · ':''}${dt(S.date)}</span></div></div><p id="connection" class="connection" role="status">${offline?connectionMessage:''}</p><header><h1>${esc(k==='client'?cname(id):tabs[k])}</h1><div class="actions">${actions.join('')}</div></header>${content(k,id)}</article></div>`;refreshFilterChips();if(k==='clients'&&motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const el=root.querySelector('[data-acquisition-count]');if(el){const target=Number(el.dataset.acquisitionCount),from=Number(oldAcquisition??0),start=performance.now();function tick(t){if(!el.isConnected)return;const p=Math.min(1,(t-start)/420);el.textContent=Math.round(from+(target-from)*(1-Math.pow(1-p,3)));if(p<1)requestAnimationFrame(tick)}requestAnimationFrame(tick)}}if(k==='home'&&motion){animateMetricNumbers(previous);if(!matchMedia('(prefers-reduced-motion: reduce)').matches)root.querySelectorAll('.overview-switch').forEach((el,i)=>{const end=el.style.getPropertyValue('--selected'),start=oldSwitches[i];if(start==null||start===end)return;const slider=el.querySelector('.overview-slider');slider.animate([{transform:'translateX(calc('+start+' * 100%))'},{transform:'translateX(calc('+end+' * 100%))'}],{duration:280,easing:'cubic-bezier(.16,1,.3,1)'})})}}
 const field=(label,key,type='text',value='',extra='',required=true)=>`<label>${label}<input ${required?'required':''} type="${type}" name="${key}" value="${esc(value)}" ${extra}></label>`;
 const options=(label,key,pairs,selected,required=true)=>`<label>${label}<select name="${key}" ${required?'required':''}>${optionList(pairs,selected)}</select></label>`;
+// Preserve the existing storage enum; choose the two supported roles separately in the UI.
+function salaryRoleFields(label,key,current,allowAuto=false){
+ const primary=current==='mp_lawyer'?'mp':current;
+ const list=[...(allowAuto?[['auto','По должности']]:[]),['manual','Индивидуальная'],['mp',salarySchemes.mp],['call',salarySchemes.call],['lawyer',salarySchemes.lawyer]];
+ return `<label>${label}<select name="${key}" required>${optionList(list,primary)}<option disabled>Руководитель колл-центра (формула не настроена)</option><option disabled>Руководитель проекта ОЮУ (формула не настроена)</option></select></label>`+options('Дополнительная должность','salary_extra',[['','Нет'],['mp',salarySchemes.mp],['lawyer',salarySchemes.lawyer]],current==='mp_lawyer'?'lawyer':'',false)+'<p class="report-note">При совмещении менеджера по продажам и юриста начисления рассчитываются отдельно и суммируются. Для руководящих должностей пока не заданы правила автоматического расчёта.</p>';
+}
+function syncSalaryExtra(){
+ const p=$('#fields [name=scheme]')||$('#fields [name=pay_scheme]'),x=$('#fields [name=salary_extra]');if(!p||!x)return;
+ const allowed=p.value==='mp'?'lawyer':p.value==='lawyer'?'mp':'';
+ for(const o of x.options)o.disabled=!!o.value&&o.value!==allowed;
+ if(x.value!==allowed)x.value='';x.disabled=!allowed;
+}
 const members=()=>S.users.filter(x=>x.active).map(x=>[x.id,x.name]);
 const customers=id=>clientSearchControl('formClient','Клиент',id,true);
 const scheduleCents=value=>{const v=String(value).replace(',','.');if(!/^\d{1,9}(\.\d{1,2})?$/.test(v))return 0;const [r,k='']=v.split('.');return Number(r)*100+Number(k.padEnd(2,'0'))};
@@ -932,7 +944,7 @@ if(act.startsWith('mg')){
  }else if(act==='mgSalaryRole'){
   const role=(M.salaryRoles||[]).find(r=>r.uid===id&&r.month===month);
   title='Схема начислений · '+uname(id);extra={op:'salaryRole',uid:id,month,revision:role?.revision||0};
-  fields=options('Схема с '+month,'scheme',Object.entries(salarySchemes).filter(([k])=>k!=='auto'),inferredSalaryScheme(salaryProfile(S,id,month)))+'<p class="report-note">МП + Юрист — два отдельных расчёта с двумя окладами и общим итогом. Схема действует с выбранного месяца. Подтверждённые ведомости не изменяются.</p>';
+  fields=salaryRoleFields('Основная должность с '+month,'scheme',inferredSalaryScheme(salaryProfile(S,id,month)))+'<p class="report-note">Схема действует с выбранного месяца. Подтверждённые ведомости не изменяются.</p>';
  }else if(act==='mgPayrollAuto'){
   title='Автоматический расчёт ФОТ';extra={op:'payrollAuto',month};
   fields='<p>Сохранить или пересчитать черновики для всех сотрудников с настроенной мотивацией за '+esc(month)+'? Подтверждённые начисления, доплаты, удержания и выплаты сохранятся. Выплаты не производятся.</p>';
@@ -958,7 +970,7 @@ if(act.startsWith('mg')){
   fields='<p>Дата договора: '+dt(c.signed_on)+' · сумма: '+rub(sum(S.dues.filter(d=>d.contract===id),'cents'))+'</p>'+options('МП (если не назначен — текущий ответственный)','mp_uid',people('mp'),a?.mp_uid||'',false)+options('Колл-менеджер','call_uid',people('call'),a?.call_uid||'',false)+options('Юрист','lawyer_uid',people('lawyer'),a?.lawyer_uid||'',false)+options('Тип дела','kind',[['','Не указано'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'',false)+optional('Судебное: дата взятия дела','accepted_on',a?.accepted_on)+optional('Судебное: дата результата','result_on',a?.result_on)+optional('Досудебное: дата выполнения работы','pretrial_on',a?.pretrial_on)+'<p class="report-note">Заполняйте только фактически подтверждённые этапы для выбранного типа дела.</p>';
  }else if(act==='mgPersonnel'){
   title='Кадровая карточка · '+uname(id);extra={op:'personnel',uid:id,revision:p?.revision||0};
-  fields=field('Должность','position','text',p?.position||'','maxlength="160"',false)+field('Дата начала работы','started','date',p?.started||S.date,'max="'+S.date+'"')+options('Тип оформления','engagement',['Трудовой договор','ГПХ','ИП','Самозанятый','Другое'].map(x=>[x,x]),p?.engagement||'Трудовой договор')+optional('Начало договора','contract_start',p?.contract_start)+optional('Окончание договора (для ГПХ обязательно)','contract_end',p?.contract_end)+optional('Окончание испытательного срока','probation_end',p?.probation_end)+options('Статус','employment',['Работает','Отсутствует','Уволен'].map(x=>[x,x]),p?.employment||'Работает')+options('Схема мотивации','pay_scheme',Object.entries(salarySchemes),p?.pay_scheme||'auto')+num('Базовое вознаграждение, ₽ (индивидуальная схема)','base',(p?.base||0)/100)+num('Процент от поступлений, % (индивидуальная схема)','rate',(p?.rate||0)/100,'0.01','100')+textArea('Ссылки на документы (закрытое хранилище)','docs',p?.docs)+textArea('Конфиденциальные заметки','notes',p?.notes);
+  fields=field('Должность','position','text',p?.position||'','maxlength="160"',false)+field('Дата начала работы','started','date',p?.started||S.date,'max="'+S.date+'"')+options('Тип оформления','engagement',['Трудовой договор','ГПХ','ИП','Самозанятый','Другое'].map(x=>[x,x]),p?.engagement||'Трудовой договор')+optional('Начало договора','contract_start',p?.contract_start)+optional('Окончание договора (для ГПХ обязательно)','contract_end',p?.contract_end)+optional('Окончание испытательного срока','probation_end',p?.probation_end)+options('Статус','employment',['Работает','Отсутствует','Уволен'].map(x=>[x,x]),p?.employment||'Работает')+salaryRoleFields('Основная должность / схема мотивации','pay_scheme',p?.pay_scheme||'auto',true)+num('Базовое вознаграждение, ₽ (индивидуальная схема)','base',(p?.base||0)/100)+num('Процент от поступлений, % (индивидуальная схема)','rate',(p?.rate||0)/100,'0.01','100')+textArea('Ссылки на документы (закрытое хранилище)','docs',p?.docs)+textArea('Конфиденциальные заметки','notes',p?.notes);
  }else if(act==='mgPayroll'){
   title='Начисление · '+uname(id);extra={op:'payroll',uid:id,month,revision:pay?.revision||0};
   const preview=salaryPreview(S,id,month);
@@ -1077,7 +1089,7 @@ if(act==='user'){title='Новый сотрудник';fields=field('Имя','na
 if(act==='access'){const u=S.users.find(x=>x.id===id);title='Доступ · '+u.name;extra.id=id;fields=options('Роль','role',Object.entries(S.roles),u.role)+options('Учётная запись','active',[[1,'Активна'],[0,'Отключена']],u.active)}
 if(act==='settings'){title='Сроки напоминаний';fields=[['За сколько дней до платежа','early'],['Повтор при просрочке, дней','repeat'],['Контроль руководителя, дней','escalate']].map(([l,k])=>field(l,k,'number',S.settings[k],'min="1" max="90"')).join('')}
 if(act==='password'){title='Смена пароля';fields=field('Текущий пароль','old','password')+field('Новый пароль','password','password','','minlength="12" autocomplete="new-password"')}
-const destructive=act==='deleteContract'||act==='deletePayment';$('#submit').textContent=destructive?'Удалить':'Сохранить';$('#submit').classList.toggle('danger-solid',destructive);$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;$('#error').textContent='';saving={act,extra};modal.showModal();modal.classList.toggle('schedule-dialog',['contract','editContract'].includes(act));if(['contract','editContract'].includes(act)){updateSchedule();$('#another').onclick=()=>{const list=$('#schedule');if(list.children.length>=240)return;const lastRow=list.lastElementChild,last=lastRow.querySelector('[name=due]').value||S.date;
+const destructive=act==='deleteContract'||act==='deletePayment';$('#submit').textContent=destructive?'Удалить':'Сохранить';$('#submit').classList.toggle('danger-solid',destructive);$('#modalTitle').textContent=title;$('#fields').innerHTML=fields;syncSalaryExtra();$('#error').textContent='';saving={act,extra};modal.showModal();modal.classList.toggle('schedule-dialog',['contract','editContract'].includes(act));if(['contract','editContract'].includes(act)){updateSchedule();$('#another').onclick=()=>{const list=$('#schedule');if(list.children.length>=240)return;const lastRow=list.lastElementChild,last=lastRow.querySelector('[name=due]').value||S.date;
 const priorAnchor=lastRow.dataset.monthAnchor;
 const anchor=priorAnchor&&last===lastRow.dataset.autoDue?Number(priorAnchor):Number(last.slice(8));
 const nextMonth=shiftMonth(last,1),lastDay=new Date(Date.UTC(Number(nextMonth.slice(0,4)),Number(nextMonth.slice(5,7)),0)).getUTCDate();
@@ -1091,6 +1103,11 @@ $('#form').onsubmit=async e=>{
  const {act,extra}=saving;
  try{
   const data={...Object.fromEntries(new FormData(e.target)),...extra};
+  if(act==='management'&&['salaryRole','personnel'].includes(data.op)){
+   const k=data.op==='salaryRole'?'scheme':'pay_scheme',x=data.salary_extra;
+   if(x){if(!((data[k]==='mp'&&x==='lawyer')||(data[k]==='lawyer'&&x==='mp')))throw new Error('Выберите допустимое совмещение должностей');data[k]='mp_lawyer';}
+   delete data.salary_extra;
+  }
   if(act==='management'&&data.op==='payroll')data.confirmed=data.confirmed==='on';
   if(act==='management'&&data.op==='contractProduct')data.refreshCost=data.refreshCost==='on';
   if(act==='management'&&data.op==='cashObligation')data.settled=data.settled==='on';
@@ -1124,6 +1141,7 @@ $('#fields').ondragover=e=>{const row=e.target.closest('.widget-setting');if(dra
 $('#fields').ondrop=e=>{const row=e.target.closest('.widget-setting');if(!dragWidget||row?.dataset.widgetGroup!==dragWidget.group)return;e.preventDefault();const {group,index}=dragWidget,j=Number(row.dataset.widgetIndex),items=overviewDraft[group];items.splice(j,0,items.splice(index,1)[0]);dragWidget=null;$('#overview-'+group).outerHTML=overviewWidgetList(group,items,group==='metrics'?metricLabels:panelLabels);animateResults($('#overview-'+group))};
 $('#fields').ondragend=()=>{dragWidget=null;$('#fields').querySelectorAll('.widget-dragging').forEach(e=>e.classList.remove('widget-dragging'))};
 $('#fields').oninput=e=>{
+ if(['scheme','pay_scheme'].includes(e.target.name)){syncSalaryExtra();}
  if(saving?.act==='management'&&saving.extra?.op==='obligationPaid'&&e.target.name==='expense_id'){
   const item=S.management.expenses.find(x=>x.id===Number(e.target.value));
   if(item){$('#fields [name=paid]').value=item.paid;$('#fields [name=amount]').value=item.cents/100;$('#fields [name=category]').value=item.category}

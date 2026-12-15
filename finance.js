@@ -260,7 +260,7 @@ export function assistantDialogue(text,selected,today,last=null,selectedTopic='s
 }
 
 // Motivation is calculated in integer kopecks, never from promised receipts.
-export const salarySchemes={auto:'По должности',manual:'Индивидуальная',mp:'МП',call:'Колл-менеджер',lawyer:'Юрист',mp_lawyer:'МП + Юрист'};
+export const salarySchemes={auto:'По должности',manual:'Индивидуальная',mp:'Менеджер по продажам',call:'Колл-менеджер',lawyer:'Юрист',mp_lawyer:'Менеджер по продажам + Юрист'};
 export function inferredSalaryScheme(p){
  if(!p)return 'manual';
  const explicit=p.pay_scheme||'manual';
@@ -287,7 +287,7 @@ export function salaryPreview(data,uid,month,roleOverride=null){
  if(scheme==='mp_lawyer'){
   const mp=salaryPreview(data,uid,month,'mp'),lawyer=salaryPreview(data,uid,month,'lawyer');
   if(!mp?.eligible||!lawyer?.eligible)return {scheme,eligible:false,base:0,receipts:0,rate:0,autoBonus:0,items:[],warnings:[...new Set([...(mp?.warnings||[]),...(lawyer?.warnings||[])])]};
-  return {scheme,eligible:true,base:mp.base+lawyer.base,receipts:mp.receipts,rate:mp.rate,autoBonus:mp.autoBonus+lawyer.autoBonus,gross:mp.gross+lawyer.gross,items:[...mp.items.map(x=>({...x,role:'МП'})),...lawyer.items.map(x=>({...x,role:'Юрист'}))],warnings:[...new Set([...mp.warnings,...lawyer.warnings])],parts:[{scheme:'mp',base:mp.base,autoBonus:mp.autoBonus,gross:mp.gross},{scheme:'lawyer',base:lawyer.base,autoBonus:lawyer.autoBonus,gross:lawyer.gross}]};
+  return {scheme,eligible:true,base:mp.base+lawyer.base,receipts:mp.receipts,rate:mp.rate,autoBonus:mp.autoBonus+lawyer.autoBonus,gross:mp.gross+lawyer.gross,items:[...mp.items.map(x=>({...x,role:'Менеджер по продажам'})),...lawyer.items.map(x=>({...x,role:'Юрист'}))],warnings:[...new Set([...mp.warnings,...lawyer.warnings])],parts:[{scheme:'mp',base:mp.base,autoBonus:mp.autoBonus,gross:mp.gross},{scheme:'lawyer',base:lawyer.base,autoBonus:lawyer.autoBonus,gross:lawyer.gross}]};
  }
  if(scheme==='manual'||!p)return null;
  const from=month+'-01',d=new Date(from+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+1);const to=d.toISOString().slice(0,10);
