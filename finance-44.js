@@ -361,19 +361,19 @@ export function salaryPreview(data,uid,month,roleOverride=null){
   }
  }else if(scheme==='lawyer'){
   const facts=new Map((M.salaryPaymentFacts||[]).map(f=>[f.payment,f]));
-  const taken=a=>a?.taken_on||a?.accepted_on||a?.pretrial_on;
+  const taken=a=>a?.taken_on||a?.accepted_on||a?.pretrial_on||a?.result_on;
   let success=0,unknown=0;
   for(const pay of payments){
    const a=assignments.get(pay.contract);if(a?.lawyer_uid!==uid||!inside(pay.paid))continue;
-   if(!taken(a)||taken(a)>data.date||taken(a)>=to){eligible=false;warnings.push('Договор № '+pay.contract+': не подтверждено взятие дела.');continue;}
-   const fact=facts.get(pay.id);if(!fact)unknown++;
+   if(!taken(a)||taken(a)>data.date||taken(a)>=to){warnings.push('Договор № '+pay.contract+': не подтверждено взятие дела.');continue;}
+   const fact=facts.get(pay.id);if(!fact&&!a.pretrial_on&&!a.result_on)unknown++;
    const fee=fact?.success_cents||0,ordinary=pay.cents-fee;
    const before=Math.round(receipts*.05),beforeFee=Math.round(success*.1);
    receipts+=ordinary;success+=fee;
    if(ordinary)add(pay.contract,pay.paid,'Приход по взятому делу · 5%',ordinary,Math.round(receipts*.05)-before,pay.id);
    if(fee)add(pay.contract,pay.paid,'Оплаченный гонорар успеха · 10%',fee,Math.round(success*.1)-beforeFee,pay.id);
   }
-  if(unknown){eligible=false;warnings.push('Не подтверждён вид '+unknown+' поступлений по взятым делам (обычный платёж или гонорар успеха).');}
+  if(unknown){warnings.push('Не подтверждён вид '+unknown+' поступлений по взятым делам (обычный платёж или гонорар успеха).');}
  }else if(scheme==='call_head'){
   for(const c of contracts.values())if(inside(c.signed_on)&&assignments.get(c.id)?.call_uid)add(c.id,c.signed_on,'Заключённый договор с КЦ',amounts.get(c.id)||0,50000);
  }else if(scheme==='project_head'){
