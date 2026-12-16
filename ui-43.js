@@ -1194,7 +1194,7 @@ if(act==='comment'||act==='editComment'){
  fields=`<label>Текст<textarea name="body" required maxlength="4000">${esc(c?.body||'')}</textarea></label>`;
 }
 if(act==='task'&&!title){title='Новая задача';fields=customers(id)+field('Что нужно сделать','title')+options('Исполнитель','owner',can('admin','lead')?members():[[S.me.id,S.me.name]],S.me.id)+field('Срок','due','date',S.date)+field('Время (необязательно)','scheduled_time','time','','',false)}
-if(act==='user'){title='Новый сотрудник';fields=field('Имя','name')+field('Логин (латиница)','login')+field('Пароль (от 12 символов)','password','password','','minlength="12" autocomplete="new-password"')+options('Роль','role',Object.entries(S.roles),'staff')}
+if(act==='user'){title='Новый сотрудник';extra.directory=true;fields=field('ФИО','name')+field('Должность','position')+salaryRoleFields('Должности для расчёта премий','scheme','manual',true)}
 if(act==='access'){const u=S.users.find(x=>x.id===id);title='Доступ · '+u.name;extra.id=id;fields=options('Роль','role',Object.entries(S.roles),u.role)+options('Учётная запись','active',[[1,'Активна'],[0,'Отключена']],u.active)}
 if(act==='settings'){title='Сроки напоминаний';fields=[['За сколько дней до платежа','early'],['Повтор при просрочке, дней','repeat'],['Контроль руководителя, дней','escalate']].map(([l,k])=>field(l,k,'number',S.settings[k],'min="1" max="90"')).join('')}
 if(act==='password'){title='Смена пароля';fields=field('Текущий пароль','old','password')+field('Новый пароль','password','password','','minlength="12" autocomplete="new-password"')}
@@ -1212,6 +1212,7 @@ $('#form').onsubmit=async e=>{
  const {act,extra}=saving;
  try{
   const data={...Object.fromEntries(new FormData(e.target)),...extra};
+  if(act==='user'&&data.directory){data.scheme=salaryRoleScheme(new FormData(e.target).getAll('salary_role'));delete data.salary_role;}
   if(act==='management'&&data.op==='payroll'&&sequentialPending(Number(data.uid),data.month))throw Error('Новая формула ещё не активирована на сервере');
   if(act==='management'&&['salaryRole','personnel'].includes(data.op)){
    const k=data.op==='salaryRole'?'scheme':'pay_scheme',roles=new FormData(e.target).getAll('salary_role');
