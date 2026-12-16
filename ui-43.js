@@ -557,7 +557,7 @@ function legalCasePanel(c){
  const {a,completed,status}=legalCase(c),kind=a?.kind==='court'?'Судебное':a?.kind==='pretrial'?'Досудебное':'Не указан';
  return '<div class="legal-case-panel"><div class="line"><h3>Работа юриста</h3><span class="pill '+(completed?'service-completed':'')+'">'+(completed?'Выполнено':status==='progress'?'В процессе':'Не выполнено')+'</span></div>'+
  '<div class="legal-case-grid"><div><small>Юрист</small><b>'+esc(a?.lawyer_uid?uname(a.lawyer_uid):'Не назначен')+'</b></div><div><small>Тип дела</small><b>'+kind+'</b></div><div><small>'+(a?.kind==='court'?'Взято в работу':'Дата выполнения')+'</small><b>'+dt(a?.kind==='court'?a?.accepted_on:a?.pretrial_on)+'</b></div><div><small>Результат / завершение</small><b>'+dt(completed)+'</b></div></div>'+
- (can('admin','lead')?'<div class="actions">'+(completed?'<span class="pill service-completed">✓ Юрист выполнил · '+dt(completed)+'</span>':button('Юрист выполнил','legalComplete',c.id,'primary'))+button('Этапы','mgLegalCase',c.id)+'</div>':'')+
+ (can('admin','lead','staff')?'<div class="actions">'+(completed?'<span class="pill service-completed">✓ Юрист выполнил · '+dt(completed)+'</span>':button('Юрист выполнил','legalComplete',c.id,'primary'))+(can('admin','lead')?button('Этапы','mgLegalCase',c.id):'')+'</div>':'')+
  '<p class="report-note">Этапы относятся к выбранному договору и не закрывают задолженность клиента.</p></div>';
 }
 function contractsBlock(id){
@@ -1056,7 +1056,7 @@ if(act.startsWith('mg')){
  }else if(act==='mgLegalComplete'){
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
   const a=legalCase(c).a,cl=S.clients.find(x=>x.id===c.client);
-  const people=S.users.filter(u=>u.active||S.management?.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен'));
+  const people=S.users.filter(u=>can('admin','lead')?(u.active||S.management?.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен')):u.id===S.me.id);
   const selected=a?.lawyer_uid||(people.some(u=>u.id===cl?.owner)?cl.owner:people.length===1?people[0].id:'');
   title='Юрист выполнил · '+cname(c.client);extra={op:'legalComplete',contract:id,revision:a?.revision||0};
   fields=options('Юрист','lawyer_uid',[['','Выберите юриста'],...people.map(u=>[u.id,u.name])],selected)+options('Тип дела','kind',[['','Выберите тип'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'')+optional('Дата взятия дела (только для судебного)', 'accepted_on',a?.accepted_on)+'<p class="report-note">Завершение будет отмечено сегодняшней датой: '+dt(S.date)+'.</p>';
@@ -1294,10 +1294,10 @@ root.onclick=async e=>{
  try{
   switch(a){
    case 'legalComplete':{
-    if(busy||!can('admin','lead'))return;
+    if(busy||!can('admin','lead','staff'))return;
     const c=S.contracts.find(c=>c.id===id);if(!c)return;
     const {a,completed}=legalCase(c);if(completed)return;
-    if(!a?.lawyer_uid||!a.kind||a.kind==='court'&&!a.accepted_on){openForm('mgLegalComplete',id);return}
+    if(!can('admin','lead')||!a?.lawyer_uid||!a.kind||a.kind==='court'&&!a.accepted_on){openForm('mgLegalComplete',id);return}
     busy=true;b.disabled=true;
     try{await api('management',{op:'legalComplete',contract:id,revision:a.revision});toast('Юрист выполнил · ФОТ обновлён');await refreshAfterWrite();}
     finally{busy=false;b.disabled=false}
