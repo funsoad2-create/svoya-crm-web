@@ -338,7 +338,7 @@ export function salaryPreview(data,uid,month,roleOverride=null){
   const gross=results.reduce((n,r)=>n+(r?.gross||0),0)+refund.bonus;
   return {ruleVersion:2,scheme,projectBreakdown:results.find(r=>r?.projectBreakdown)?.projectBreakdown||null,provisional:results.some(r=>r?.provisional)&&results.every(r=>r?.eligible||r?.provisional)&&refund.eligible&&gross>=0,eligible:results.every(r=>r?.eligible)&&refund.eligible&&gross>=0,base:results.reduce((n,r)=>n+(r?.base||0),0),receipts:(results.find(r=>r?.scheme==='mp')||results.find(r=>r?.scheme==='lawyer')||results.find(r=>r?.scheme==='project_head'))?.receipts||0,rate:0,autoBonus:results.reduce((n,r)=>n+(r?.autoBonus||0),0)+refund.bonus,gross,items:[...results.flatMap(r=>(r?.items||[]).map(x=>({...x,role:motivationRoles[r.scheme]}))),...refund.items.map(x=>({...x,role:motivationRoles.mp}))],warnings:[...new Set([...results.flatMap(r=>r?.warnings||[]),...refund.warnings,...(gross<0?['Удержания превышают начисления; требуется проверка.']:[])])],parts:results.map(r=>({scheme:r.scheme,base:r.base,receipts:r.receipts,autoBonus:r.autoBonus,gross:r.gross,eligible:r.eligible}))};
  }
- const [from,to]=monthRange(month),base=scheme==='mp'?5000000:scheme==='lawyer'?6000000:scheme==='project_head'?4000000:0;
+ const [from,to]=monthRange(month),base=['Ахмедханов Казбек Феликсович','Желудков Кирилл Владимирович','Патрушева Кристина Ивановна'].includes(data.users?.find(u=>u.id===uid)?.name?.trim())?0:scheme==='mp'?5000000:scheme==='lawyer'?6000000:scheme==='project_head'?4000000:0;
  const inMonth=date=>!!date&&date>=from&&date<to&&date<=data.date;
  const inside=date=>inMonth(date)&&(!p.started||date>=p.started);
  const warnings=[],items=[];let receipts=0,autoBonus=0,eligible=true,projectBreakdown=null;
