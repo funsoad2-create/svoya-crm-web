@@ -699,7 +699,7 @@ function sequentialPending(uid,month){
  return roles.includes('mp')&&roles.includes('project_head');
 }
 function premiumSelected(){
- const active=S.users.filter(u=>u.active);
+ const active=S.users.filter(u=>u.active||S.management?.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен'));
  return active.find(u=>u.id===premiumUid)||active.find(u=>/алексей\s+евгеньевич/i.test(u.name))||active[0];
 }
 function premiumCalcDefaults(P){
@@ -725,7 +725,7 @@ function premiumContent(month){
  const P=premiumReview(S,u.id,month),m=P.mp,l=P.lawyer,roleNotice=k=>P.assigned.includes(k)?'Назначена в ФОТ':'Расчёт для проверки; должность в ФОТ не назначена';
  const itemRows=(r)=>table(['Клиент / договор','Основание','Дата','База','Премия'],(r?.items||[]).map(x=>[esc(cname(S.contracts.find(c=>c.id===x.contract)?.client)),esc(x.label),dt(x.date),rub(x.basis),rub(x.cents)]),'Нет премиальных операций за месяц');
  return sect('Отдельный расчёт премий · '+monthName(month),
- '<div class="line"><label>Сотрудник<select id="premiumPerson">'+optionList(S.users.filter(x=>x.active).map(x=>[x.id,x.name]),u.id)+'</select></label><div class="actions">'+button('Должности в ФОТ','mgSalaryRole',u.id)+button('Общий ФОТ','mgTab','payroll')+'</div></div>'+
+ '<div class="line"><label>Сотрудник<select id="premiumPerson">'+optionList(S.users.filter(x=>x.active||S.management?.personnel?.some(p=>p.uid===x.id&&p.employment!=='Уволен')).map(x=>[x.id,x.name]),u.id)+'</select></label><div class="actions">'+button('Должности в ФОТ','mgSalaryRole',u.id)+button('Общий ФОТ','mgTab','payroll')+'</div></div>'+
  (sequentialPending(u.id,month)?'<p class="report-note"><b>Новый порядок — предварительный расчёт.</b> Сервер пока не активировал обновление. Сохранение новой ведомости по совмещению временно недоступно. Ранее подтверждённые ведомости сохранены.</p>':'')+'<p class="report-note">При совмещении МП и руководителя сначала рассчитывается начисление МП и других назначенных неруководящих ролей. Эти суммы вычитаются из ЧП один раз, затем определяется премия руководителя. В этом разделе показываются премии отдельно от окладов.</p>'+
  '<div class="premium-calc"><h3>1. Премия как менеджер по продажам</h3><p class="report-note">'+esc(roleNotice('mp'))+' · Только первые платежи новых договоров текущего месяца; ставки по ступеням 10–13%.</p>'+statsCards([['Первые платежи',m?rub(m.receipts):'—','mint'],['Премия МП',m?rub(m.autoBonus):'—','lime']])+(m?.warnings||[]).map(w=>'<p class="report-note">'+esc(w)+'</p>').join('')+itemRows(m)+button('Назначить МП по договорам','mgTab','motivation')+'</div>'+
  '<div class="premium-calc"><h3>2. Премия как юрист</h3><p class="report-note">'+esc(roleNotice('lawyer'))+' · 5% от прихода по взятым делам и 10% от оплаченного гонорара успеха, без повторного начисления 5% на гонорар.</p>'+statsCards([['Приход по взятым делам',l?rub(l.receipts):'—','mint'],['Премия юриста',l?rub(l.autoBonus):'—','lime']])+(l?.warnings||[]).map(w=>'<p class="report-note">'+esc(w)+'</p>').join('')+itemRows(l)+'</div>'+premiumCalcHTML(P,u,month))+

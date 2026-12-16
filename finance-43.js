@@ -145,7 +145,7 @@ export function managementAnalytics(data,start,end){
  const converted=consulted.filter(c=>contractIds.has(c.id)&&data.contracts.some(k=>k.client===c.id&&asOf(k.signed_on)&&k.signed_on>=c.consulted_on)).length;
  const group=(rows,key)=>Object.entries(rows.reduce((a,r)=>{const k=key(r);a[k]=(a[k]||0)+1;return a},Object.create(null))).sort((a,b)=>b[1]-a[1]);
  const payrollViews=new Map(payrollView(data,month).map(v=>[v.u.id,v]));
- const employees=data.users.filter(u=>u.active||data.clients.some(c=>c.owner===u.id)||M.payroll.some(p=>p.uid===u.id&&p.month===month)).map(u=>{
+ const employees=data.users.filter(u=>u.active||M.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен')||data.clients.some(c=>c.owner===u.id)||M.payroll.some(p=>p.uid===u.id&&p.month===month)).map(u=>{
   const scope=financeScope(data,u.id),m=overviewNumbers(scope,{start,end}),p=M.payroll.find(p=>p.uid===u.id&&p.month===month),k=M.kpi.find(k=>k.uid===u.id&&k.month===month),payView=payrollViews.get(u.id);
   const clients=scope.clients,cons=clients.filter(c=>within(c.consulted_on)).length,services=clients.filter(c=>within(c.completed_on)).length;
   return {id:u.id,name:u.name,receipts:m.received,contracts:m.contractCount,consultations:cons,services,average:m.averageDeal,overdue:m.overdue,base:payView?.net!=null?payView.net+payView.deduction:null,confirmed:!!p?.confirmed,kpi:k||null,expenses:0};
@@ -414,7 +414,7 @@ export function salaryPreview(data,uid,month,roleOverride=null){
 // All dashboard, export and liquidity totals use the same live payroll source.
 export function payrollView(data,month){
  const M=data.management||{},saved=(M.payroll||[]).filter(p=>p.month===month),views=[];
- for(const u of data.users.filter(u=>u.active||saved.some(p=>p.uid===u.id))){
+ for(const u of data.users.filter(u=>u.active||data.management?.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен')||saved.some(p=>p.uid===u.id))){
   const p=saved.find(p=>p.uid===u.id),preview=salaryPreview(data,u.id,month),paid=(M.payments||[]).filter(v=>v.uid===u.id&&v.month===month).reduce((n,v)=>n+v.cents,0);
   const live=!!(preview?.eligible&&!p?.confirmed),auto=live?preview.autoBonus:p?.confirmed?(p.scheme&&p.scheme!=='manual'?p.auto_bonus:Math.round(p.receipts*p.rate/10000)):null;
   const base=live?preview.base:p?.confirmed?p.base:null,bonus=p?.bonus||0,deduction=p?.deduction||0,net=live?base+auto+bonus-deduction:p?.confirmed?p.net:null;
