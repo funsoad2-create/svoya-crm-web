@@ -1056,7 +1056,7 @@ if(act.startsWith('mg')){
  }else if(act==='mgLegalComplete'){
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
   const a=legalCase(c).a,cl=S.clients.find(x=>x.id===c.client);
-  const people=S.users.filter(u=>u.active&&salaryHasRole(S,u.id,S.date.slice(0,7),'lawyer'));
+  const people=S.users.filter(u=>salaryHasRole(S,u.id,S.date.slice(0,7),'lawyer'));
   const selected=a?.lawyer_uid||(people.some(u=>u.id===cl?.owner)?cl.owner:people.length===1?people[0].id:'');
   title='Юрист выполнил · '+cname(c.client);extra={op:'legalComplete',contract:id,revision:a?.revision||0};
   fields=options('Юрист','lawyer_uid',[['','Выберите юриста'],...people.map(u=>[u.id,u.name])],selected)+options('Тип дела','kind',[['','Выберите тип'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'')+optional('Дата взятия дела (только для судебного)', 'accepted_on',a?.accepted_on)+'<p class="report-note">Завершение будет отмечено сегодняшней датой: '+dt(S.date)+'.</p>';
