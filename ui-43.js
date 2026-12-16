@@ -567,7 +567,7 @@ function contractsBlock(id){
  const dues=S.dues.filter(d=>d.contract===selected.id);
  const chips=contracts.map(c=>button('Договор от '+dt(c.signed_on)+' · '+rub(sum(S.dues.filter(d=>d.contract===c.id),'cents')),'showContract',c.id,c.id===selected.id?'active':'ghost')).join('');
  const total=sum(dues,'cents'),balance=sum(dues,'balance');
- return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить сумму и график','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}${legalCasePanel(selected)}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
+ return `<section class="contract-panel"><div class="line"><h2>Договоры · ${contracts.length}</h2><div class="actions">${can('admin','lead')?button('Изменить сумму и график','editContract',selected.id):''}${governance()?button('+ Взнос','addDue',selected.id):''}${can('admin')?button('Изменить дату договора','editContractDate',selected.id):''}${can('admin')?button('Удалить договор','deleteContract',selected.id,'danger-outline'):''}</div></div><div class="segmented" aria-label="Договоры Клиента">${chips}</div>${selected.signed_on?`<p class="muted report-note">Дата договора ${dt(selected.signed_on)}</p>`:''}${statsCards([['Сумма договора',rub(total)],['Оплачено',rub(total-balance)],['Остаток',rub(balance)]])}${legalCasePanel(selected)}<h3 class="subheading">График платежей клиента</h3>${schedule(dues,true)}<h3 class="subheading">Поступления по договору</h3>${receipts(S.payments.filter(p=>p.contract===selected.id))}</section>`;
 }
 function debtContent(){
  const floor=Number(debtMin)*100,near=shiftDays(S.date,3);
@@ -1147,6 +1147,7 @@ if(act==='deleteContract'||act==='deletePayment'){
  const payments=isContract?S.payments.filter(p=>p.contract===id):[];
  fields='<div class="delete-warning"><strong>'+ (isContract?'Договор от '+dt(record.signed_on):'Платёж '+rub(record.cents)+' от '+dt(record.paid))+'</strong><p>'+ (isContract?'Из учёта будут исключены '+dues.length+' взн. на '+rub(sum(dues,'cents'))+' и '+payments.length+' плат. на '+rub(sum(payments,'cents'))+'. Связанные напоминания закроются.':'Задолженность увеличится на '+rub(record.cents)+'.')+'</p><p>История операции сохранится. Восстановление через интерфейс недоступно.</p></div><label class="delete-confirm"><input type="checkbox" name="confirm" required> Подтверждаю удаление</label>';
 }
+if(act==='editContractDate'){const c=S.contracts.find(row=>row.id===id);title='Изменить дату договора';extra={id,revision:c.revision};fields=field('Дата договора','signed','date',c.signed_on||S.date,'max="'+S.date+'"');}
 if(act==='editContract'){
  const c=S.contracts.find(row=>row.id===id);
  title='Изменить сумму и график';extra={id,revision:c.revision};
@@ -1235,7 +1236,7 @@ $('#form').onsubmit=async e=>{
   if(act==='editTask')data.done=data.done==='1';
   if(act==='overview'){data.metrics=overviewDraft.metrics;data.panels=overviewDraft.panels;data.period=overviewDraft.period;data.scope=overviewDraft.scope;}
   let result;
-  try{result=await api(act,data)}
+  try{result=await api(act==='editContractDate'?'editContract':act,data)}
   catch(error){
    if(act!=='overview'||!error.temporary)throw error;
    const actual=await api('state');
