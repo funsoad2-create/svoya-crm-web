@@ -1059,7 +1059,7 @@ if(act.startsWith('mg')){
   const people=S.users.filter(u=>can('admin','lead')?(u.active||S.management?.personnel?.some(p=>p.uid===u.id&&p.employment!=='Уволен')):u.id===S.me.id);
   const selected=a?.lawyer_uid||(people.some(u=>u.id===cl?.owner)?cl.owner:people.length===1?people[0].id:'');
   title='Юрист выполнил · '+cname(c.client);extra={op:'legalComplete',contract:id,revision:a?.revision||0};
-  fields=options('Юрист','lawyer_uid',[['','Выберите юриста'],...people.map(u=>[u.id,u.name])],selected)+options('Тип дела','kind',[['','Выберите тип'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'')+optional('Дата взятия дела (только для судебного)', 'accepted_on',a?.accepted_on)+'<p class="report-note">Завершение будет отмечено сегодняшней датой: '+dt(S.date)+'.</p>';
+  fields=options('Юрист','lawyer_uid',[['','Выберите юриста'],...people.map(u=>[u.id,u.name])],selected)+options('Тип дела','kind',[['','Выберите тип'],['court','Судебное'],['pretrial','Досудебное']],a?.kind||'')+optional('Дата взятия дела (только для судебного)', 'accepted_on',a?.accepted_on)+field('Дата выполнения (месяц начисления премии)','completed_on','date',S.date,'max="'+S.date+'"')
  }else if(act==='mgLegalCase'){
   const c=S.contracts.find(c=>c.id===id);if(!c)return;
   const a=legalCase(c).a,cl=S.clients.find(x=>x.id===c.client);
@@ -1297,7 +1297,7 @@ root.onclick=async e=>{
     if(busy||!can('admin','lead','staff'))return;
     const c=S.contracts.find(c=>c.id===id);if(!c)return;
     const {a,completed}=legalCase(c);if(completed)return;
-    if(!can('admin','lead')||!a?.lawyer_uid||!a.kind||a.kind==='court'&&!a.accepted_on){openForm('mgLegalComplete',id);return}
+    {openForm('mgLegalComplete',id);return}
     busy=true;b.disabled=true;
     try{await api('management',{op:'legalComplete',contract:id,revision:a.revision});toast('Юрист выполнил · ФОТ обновлён');await refreshAfterWrite();}
     finally{busy=false;b.disabled=false}
