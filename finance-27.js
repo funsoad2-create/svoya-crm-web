@@ -1,0 +1,259 @@
+const total=(rows,field)=>rows.reduce((sum,row)=>sum+row[field],0);
+
+export function financeTotals({dues,payments,date}){
+ return {
+  agreed:total(dues,'cents'),
+  received:total(payments,'cents'),
+  balance:total(dues,'balance'),
+  overdue:total(dues.filter(row=>row.due&&row.due<date),'balance'),
+  undated:total(dues.filter(row=>!row.due),'balance')
+ };
+}
+
+export function financePeriod(data,start,end){
+ const within=date=>Boolean(date&&date>=start&&date<end);
+ const signed=new Set(data.contracts.filter(contract=>within(contract.signed_on)).map(contract=>contract.id));
+ const contracts=data.dues.filter(due=>signed.has(due.contract));
+ const scheduled=data.dues.filter(due=>within(due.due));
+ return {
+  clients:data.clients.filter(client=>within(client.created_on)).length,
+  agreed:total(contracts,'cents'),
+  received:total(data.payments.filter(payment=>within(payment.paid)),'cents'),
+  balance:total(contracts,'balance'),
+  scheduled:total(scheduled,'cents')
+ };
+}
+
+export function financeScope(data,owner){
+ if(!owner)return data;
+ const clients=data.clients.filter(client=>client.owner===Number(owner));
+ const ids=new Set(clients.map(client=>client.id));
+ return {...data,clients,contracts:data.contracts.filter(contract=>ids.has(contract.client)),
+  dues:data.dues.filter(due=>ids.has(due.client)),payments:data.payments.filter(payment=>ids.has(payment.client))};
+}
+
+export function overviewNumbers(data,period){
+ const totals=financeTotals(data);
+ const within=date=>Boolean(!period||date&&date>=period.start&&date<period.end);
+ const d=period?financePeriod(data,period.start,period.end):{
+  clients:data.clients.length,agreed:totals.agreed,received:totals.received,balance:totals.balance,
+  scheduled:total(data.dues.filter(row=>row.due),'cents')
+ };
+ const payments=data.payments.filter(row=>within(row.paid));
+ const contractCount=data.contracts.filter(row=>within(row.signed_on)).length;
+ const countClients=new Set(payments.map(row=>row.client)).size;
+ const debtors=new Set(data.dues.filter(row=>row.balance>0).map(row=>row.client)).size;
+ const average=(amount,count)=>count?Math.round(amount/count):null;
+ return {
+  signed:d.agreed,received:d.received,balance:d.balance,allSigned:totals.agreed,allReceived:totals.received,
+  allBalance:totals.balance,overdue:totals.overdue,undated:totals.undated,scheduled:d.scheduled,newClients:d.clients,
+  activeClients:data.clients.filter(client=>client.status==='Активный').length,contractCount,paymentCount:payments.length,
+  averageDeal:average(d.agreed,contractCount),averagePayment:average(d.received,payments.length),
+  averageClient:average(d.received,countClients),averageDebt:average(totals.balance,debtors)
+ };
+}
+
+
+export function installmentPlan(cents,count,start,interval='month'){
+ if(!Number.isSafeInteger(cents)||cents<1||!Number.isInteger(count)||count<1||count>240||count>cents||!/^\d{4}-\d{2}-\d{2}$/.test(start)||!['month','week','fortnight','monthEnd'].includes(interval))throw new Error('Проверьте сумму, дату и число платежей');
+ const anchor=new Date(start+'T00:00:00Z');
+ if(!Number.isFinite(anchor.getTime())||anchor.toISOString().slice(0,10)!==start)throw new Error('Некорректная дата');
+ const y=anchor.getUTCFullYear(),m=anchor.getUTCMonth(),d=anchor.getUTCDate(),base=Math.floor(cents/count),rem=cents%count;
+ return Array.from({length:count},(_,i)=>{
+  let date;
+  if(interval==='week'||interval==='fortnight')date=new Date(anchor.getTime()+i*(interval==='week'?7:14)*86400000);
+  else{
+   const first=new Date(Date.UTC(y,m+i,1)),last=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+   first.setUTCDate(interval==='monthEnd'&&i>0?last:Math.min(d,last));date=first;
+  }
+  return {due:date.toISOString().slice(0,10),cents:base+(i<rem?1:0)};
+ });
+}
+
+// Management report: data are taken from the authenticated CRM snapshot only.
+export function managementReport(data,period,owner=''){
+ if(!['admin','lead'].includes(data.me.role))throw new Error('Выгрузка доступна руководителю и администратору');
+ const source=financeScope(data,owner),within=date=>Boolean(date&&date>=period.start&&date<period.end);
+ const name=id=>data.users.find(u=>u.id===id)?.name||'—',client=id=>data.clients.find(c=>c.id===id)?.name||'—';
+ const money=n=>n/100,fmt=d=>d?d.slice(0,10).split('-').reverse().join('.'):'—';
+ const end=new Date(Date.parse(period.end)-86400000).toISOString().slice(0,10);
+ const totals=overviewNumbers(source,period),metrics=financePeriod(source,period.start,period.end);
+ const late=d=>d.due&&d.due<data.date,age=d=>d.due?Math.max(0,Math.round((Date.parse(data.date)-Date.parse(d.due))/86400000)):0;
+ const critical=d=>d.balance>0&&d.due&&age(d)>=data.settings.escalate;
+ const comments=new Map();for(const c of data.comments||[])if(!comments.has(c.client))comments.set(c.client,c);
+ const reviews=new Map((data.debtReviews||[]).map(r=>[r.inst,r]));
+ const people=data.users.filter(u=>!owner||u.id===Number(owner));
+ const tasks=data.tasks.filter(t=>(!owner||t.owner===Number(owner))&&within(t.due));
+ const plan=(data.plans||[]).find(p=>p.starts===period.start&&p.period===period.mode);
+ const team=financePeriod(data,period.start,period.end);
+ return [
+ {name:'Сводка',widths:[49,29],header:0,rows:[
+ ['Показатель','Значение'],
+ ['Период с',fmt(period.start)],['Период по',fmt(end)],['Ответственный',owner?name(Number(owner)):'Вся команда'],['Состояние базы на',fmt(data.date)],
+ ['Новые клиенты',metrics.clients],['Договоры за период',totals.contractCount],['Сумма договоров за период, ₽',money(metrics.agreed)],['Фактически поступило за период, ₽',money(metrics.received)],['Платежи за период',totals.paymentCount],
+ ['К оплате по графику за период, ₽',money(metrics.scheduled)],['Текущий долг по договорам периода, ₽',money(metrics.balance)],
+ ['Общая дебиторка на дату выгрузки, ₽',money(totals.allBalance)],['Просрочено на дату выгрузки, ₽',money(totals.overdue)],['Долг без срока, ₽',money(totals.undated)],['Критический долг, ₽',money(total(source.dues.filter(critical),'balance'))],
+ ['Задачи со сроком в периоде',tasks.length],['Из них выполнены на дату выгрузки',tasks.filter(t=>t.done).length],['Из них открыты',tasks.filter(t=>!t.done).length],
+ ['Общий план команды по поступлениям, ₽',plan?money(plan.cents):'Не задан'],['Факт всей команды, ₽',money(team.received)],['Общий план по новым клиентам',plan?plan.clients:'Не задан'],['Новые клиенты всей команды',team.clients],
+ ['Примечание','Долг — текущий остаток, не исторический срез. Ответственный — текущий владелец клиента.']]},
+ {name:'Сотрудники',widths:[30,16,24,24,24,24,20,20,20],header:0,rows:[['Сотрудник','Новые клиенты','Договоры, ₽','Поступило, ₽','Текущий долг, ₽','Просрочено, ₽','Задачи периода','Выполнено','Открыто'],...people.map(u=>{const sc=financeScope(data,u.id),m=financePeriod(sc,period.start,period.end),t=tasks.filter(x=>x.owner===u.id);return [u.name,m.clients,money(m.agreed),money(m.received),money(total(sc.dues,'balance')),money(total(sc.dues.filter(late),'balance')),t.length,t.filter(x=>x.done).length,t.filter(x=>!x.done).length]})]},
+ {name:'Платежи',widths:[15,32,28,21],header:0,rows:[['Дата поступления','Клиент','Ответственный','Сумма, ₽'],...source.payments.filter(p=>within(p.paid)).map(p=>[fmt(p.paid),client(p.client),name(source.clients.find(c=>c.id===p.client)?.owner),money(p.cents)])]},
+ {name:'Дебиторка',widths:[32,28,16,19,21,21,17,25,42,42,18],header:0,rows:[['Клиент','Ответственный','Дата по графику','Следующий платёж','Сумма взноса, ₽','Остаток, ₽','Дней просрочки','Статус','Последний комментарий','Следующее действие','Дата проверки'],...source.dues.filter(d=>d.balance>0).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')).map(d=>{const r=reviews.get(d.id);return [client(d.client),name(d.owner),fmt(d.due),fmt(d.promise),money(d.cents),money(d.balance),age(d),critical(d)?'Контроль руководителя':late(d)?'Просрочка':d.due?'Ожидается':'Без срока',comments.get(d.client)?.body||'',r?.next_action||'',fmt(r?.next_date)]})]},
+ {name:'Задачи',widths:[16,13,28,32,50,20],header:0,rows:[['Срок','Время (МСК)','Исполнитель','Клиент','Задача','Статус'],...tasks.map(t=>[fmt(t.due),t.scheduled_time||'',name(t.owner),t.client?client(t.client):'Внутренний план',t.title,t.done?'Выполнена':t.due<data.date?'Просрочена':'В работе'])]}
+ ];
+}
+
+// Minimal standards-based XLSX writer, no network requests or external dependencies.
+// User-entered text is always written as an inline string, never as an Excel formula.
+export function reportWorkbook(sheets){
+ const encoder=new TextEncoder(),xml=s=>String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').slice(0,32767).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+ const prolog='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',main='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+ const files=[];
+ const add=(name,body)=>files.push({name,data:encoder.encode(prolog+body)});
+ add('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>');
+ add('_rels/.rels','<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ add('xl/workbook.xml','<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xml(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>');
+ add('xl/_rels/workbook.xml.rels','<Relationships xmlns="'+pkg+'">'+sheets.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>');
+ add('xl/styles.xml','<styleSheet xmlns="'+main+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FF101010"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC5DB98"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+ const col=n=>{let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+ sheets.forEach((s,i)=>{
+  const rows=s.rows.map((r,j)=>'<row r="'+(j+1)+'">'+r.map((v,k)=>{const a=col(k)+(j+1),numeric=typeof v==='number'&&Number.isFinite(v),style=j===s.header?' s="1"':numeric&&!Number.isInteger(v)?' s="2"':'';return numeric?'<c r="'+a+'"'+style+'><v>'+v+'</v></c>':'<c r="'+a+'" t="inlineStr"'+style+'><is><t xml:space="preserve">'+xml(v)+'</t></is></c>'}).join('')+'</row>').join('');
+  const cols=s.widths.map((w,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  add('xl/worksheets/sheet'+(i+1)+'.xml','<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData>'+(i&&s.rows.length>1?'<autoFilter ref="A1:'+col(s.rows[0].length-1)+s.rows.length+'"/>':'')+'</worksheet>');
+ });
+ const crcTable=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let j=0;j<8;j++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0});
+ const crc=b=>{let c=0xffffffff;for(const x of b)c=crcTable[(c^x)&255]^(c>>>8);return (c^0xffffffff)>>>0};
+ const chunks=[],central=[];let offset=0,centralSize=0;
+ const header=(n,values)=>{const b=new Uint8Array(n),v=new DataView(b.buffer);for(const [at,size,value] of values)size===2?v.setUint16(at,value,true):v.setUint32(at,value,true);return b};
+ for(const f of files){const name=encoder.encode(f.name),size=f.data.length,sum=crc(f.data);
+  const local=header(30,[[0,4,0x04034b50],[4,2,20],[14,4,sum],[18,4,size],[22,4,size],[26,2,name.length]]);
+  const directory=header(46,[[0,4,0x02014b50],[4,2,20],[6,2,20],[16,4,sum],[20,4,size],[24,4,size],[28,2,name.length],[42,4,offset]]);
+  chunks.push(local,name,f.data);central.push(directory,name);offset+=local.length+name.length+size;centralSize+=directory.length+name.length;
+ }
+ const end=header(22,[[0,4,0x06054b50],[8,2,files.length],[10,2,files.length],[12,4,centralSize],[16,4,offset]]);
+ return new Blob([...chunks,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+// Private management analytics: current-owner attribution and explicitly recorded dates.
+export function managementAnalytics(data,start,end){
+ if(!['admin','lead'].includes(data.me.role)||!data.management)throw Error('Доступ ограничен');
+ const M=data.management,month=start.slice(0,7),within=d=>!!d&&d>=start&&d<end,asOf=d=>!!d&&d<end&&d<=data.date;
+ const cohort=data.clients.filter(c=>within(c.created_on)),ids=new Set(cohort.map(c=>c.id));
+ const consulted=cohort.filter(c=>asOf(c.consulted_on)),contractIds=new Set(data.contracts.filter(c=>ids.has(c.client)&&asOf(c.signed_on)).map(c=>c.client));
+ const paidIds=new Set(data.payments.filter(p=>ids.has(p.client)&&asOf(p.paid)).map(p=>p.client));
+ const signed=cohort.filter(c=>contractIds.has(c.id)),paid=signed.filter(c=>paidIds.has(c.id)),completed=cohort.filter(c=>asOf(c.completed_on));
+ const converted=consulted.filter(c=>contractIds.has(c.id)&&data.contracts.some(k=>k.client===c.id&&asOf(k.signed_on)&&k.signed_on>=c.consulted_on)).length;
+ const group=(rows,key)=>Object.entries(rows.reduce((a,r)=>{const k=key(r);a[k]=(a[k]||0)+1;return a},Object.create(null))).sort((a,b)=>b[1]-a[1]);
+ const employees=data.users.filter(u=>u.active||data.clients.some(c=>c.owner===u.id)||M.payroll.some(p=>p.uid===u.id&&p.month===month)).map(u=>{
+  const scope=financeScope(data,u.id),m=overviewNumbers(scope,{start,end}),p=M.payroll.find(p=>p.uid===u.id&&p.month===month),k=M.kpi.find(k=>k.uid===u.id&&k.month===month);
+  const clients=scope.clients,cons=clients.filter(c=>within(c.consulted_on)).length,services=clients.filter(c=>within(c.completed_on)).length;
+  return {id:u.id,name:u.name,receipts:m.received,contracts:m.contractCount,consultations:cons,services,average:m.averageDeal,overdue:m.overdue,base:p?p.net+p.deduction:null,confirmed:!!p?.confirmed,kpi:k||null,expenses:0};
+ });
+ const expense=total(M.expenses.filter(e=>within(e.paid)),'cents'),income=employees.reduce((n,e)=>n+e.receipts,0);
+ if(income>0){
+  const shares=employees.map(e=>{const x=expense*e.receipts/income;e.expenses=Math.floor(x);return {e,r:x-e.expenses}}).sort((a,b)=>b.r-a.r||a.e.id-b.e.id);
+  let rest=expense-employees.reduce((n,e)=>n+e.expenses,0);
+  for(let i=0;i<rest;i++)shares[i%shares.length].e.expenses++;
+ }
+ employees.forEach(e=>{e.contribution=e.base===null?null:e.receipts-e.base-e.expenses});
+ const staleCut=new Date(Date.parse(data.date)-7*86400000).toISOString().slice(0,10),last=new Map();
+ for(const c of data.comments){const date=c.at?.slice(0,10);if(date&&(!last.has(c.client)||last.get(c.client)<date))last.set(c.client,date)}
+ const stale=data.clients.filter(c=>['Активный','Потенциальный'].includes(c.status)&&c.created_on&&c.created_on<=staleCut&&(last.get(c.id)||c.created_on)<=staleCut&&!data.tasks.some(t=>t.client===c.id&&!t.done&&t.due>=data.date));
+ const critical=data.dues.filter(d=>d.balance>0&&d.due&&Math.floor((Date.parse(data.date)-Date.parse(d.due))/86400000)>=data.settings.escalate);
+ const reviews=new Map((data.debtReviews||[]).map(r=>[r.inst,r]));
+ const pending=critical.filter(d=>!reviews.has(d.id)||reviews.get(d.id).next_date<=data.date);
+ const lateTasks=data.tasks.filter(t=>!t.done&&t.due<data.date);
+ const days=Math.max(1,Math.round((Date.parse(end)-Date.parse(start))/86400000)),elapsed=Math.max(0,Math.min(days,Math.floor((Date.parse(data.date)-Date.parse(start))/86400000)+1));
+ const behind=elapsed>0?employees.filter(e=>e.kpi?.receipts>0&&e.receipts<e.kpi.receipts*elapsed/days):[];
+ const goals=M.goals.filter(g=>g.month===month&&!g.closed&&g.due<data.date&&g.actual<g.target);
+ return {employees,expense,unallocated:income?0:expense,funnel:{cohort:cohort.length,consulted:consulted.length,signed:signed.length,paid:paid.length,completed:completed.length,converted,withoutConsultation:signed.filter(c=>!c.consulted_on||!asOf(c.consulted_on)).length,sources:group(cohort,c=>c.lead_source||'Не указан'),refusals:group(cohort.filter(c=>c.label==='declined'||c.decline_reason),c=>c.decline_reason||'Не указана')},stale,pending,lateTasks,behind,goals};
+}
+
+export function cashForecast(data,horizon=30,includeExpected=true){
+ if(!['admin','lead'].includes(data.me.role)||!data.management)throw Error('Доступ ограничен');
+ const M=data.management,today=data.date,end=new Date(Date.parse(today)+horizon*86400000).toISOString().slice(0,10);
+ const current=M.cash?.as_of===today,opening=current?M.cash.balance:null,rows=[];
+ const inflows=new Map(),outflows=new Map();
+ const overdue=data.dues.filter(d=>d.balance>0&&(d.promise||d.due)&&(d.promise||d.due)<today);
+ const undated=data.dues.filter(d=>d.balance>0&&!(d.promise||d.due));
+ for(const d of data.dues){const date=d.promise||d.due;if(d.balance>0&&date>=today&&date<end)inflows.set(date,(inflows.get(date)||0)+d.balance)}
+ const obligations=M.obligations.filter(o=>!o.settled);
+ for(const o of obligations){const date=o.due<today?today:o.due;if(date<end)outflows.set(date,(outflows.get(date)||0)+o.cents)}
+ let balance=opening;
+ for(let i=0;i<horizon;i++){const date=new Date(Date.parse(today)+i*86400000).toISOString().slice(0,10),incoming=inflows.get(date)||0,outgoing=outflows.get(date)||0;if(balance!==null)balance+=(includeExpected?incoming:0)-outgoing;rows.push({date,incoming,outgoing,balance})}
+ const payrollRemaining=M.payroll.reduce((n,p)=>n+Math.max(0,p.net-total(M.payments.filter(v=>v.uid===p.uid&&v.month===p.month),'cents')),0);
+ return {current,opening,rows,expected:total(rows,'incoming'),outgoing:total(rows,'outgoing'),overdue:total(overdue,'balance'),undated:total(undated,'balance'),payrollRemaining,plannedPayroll:total(obligations.filter(o=>o.kind==='ФОТ'&&o.due<end),'cents'),firstGap:rows.find(r=>r.balance!==null&&r.balance<0)||null};
+}
+
+export function resolveAssistantQuestion(text,previous='summary'){
+ const q=String(text||'').toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9 .?,-]/g,' ').replace(/\s+/g,' ').trim();
+ const period=/завтра/.test(q)?'tomorrow':/вчера/.test(q)?'yesterday':/сегодня|за день/.test(q)?'today':/прошл.*недел|предыдущ.*недел/.test(q)?'lastWeek':/недел/.test(q)?'week':/прошл.*месяц|предыдущ.*месяц|месяц назад/.test(q)?'lastMonth':/все время|весь период|с начала работы|за все/.test(q)?'all':'month';
+ const months=['январ','феврал','март','апрел','ма[йея]','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ const idx=months.findIndex(m=>new RegExp('(?:^|[^а-я])'+m).test(q)),year=q.match(/(?:^|[^0-9])(20[0-9]{2})(?:[^0-9]|$)/)?.[1];
+ const explicitMonth=idx>=0||/месяц|месяце/.test(q);
+ const hasPeriod=period!=='month'||explicitMonth;
+ const broad=/^(?:(?:а|и|ну|так|итак|тогда) +)*(?:как|что|какие итоги|какие результаты|подведи итоги|покажи итоги|итоги|результаты|обзор|сводка)(?: +(?:прошел|прошла|прошли|закрыли|обстоят|дела|успехи|с|у нас|вышло|получилось|завершился|по|за|в|на|был|было|были|этот|этом|тот|текущем|прошлый|прошлом|прошлого|предыдущий|предыдущем|месяц|месяце|месяца|неделя|неделю|неделе|сегодня|вчера|все|время|[а-я]+))*/.test(q);
+ const follow=/^(?:(?:а|и|ну|тогда|так|еще) +)*(?:(?:за|на|в|по) +)?(?:сегодня|вчера|(?:прошл|предыдущ|этом|текущ|этот).*месяц[еа]?|(?:прошл|предыдущ|эт|текущ).*недел[юеиья]|месяц|недел[юя]|все время|весь период)[?!. ]*$/.test(q);
+ const historicalTopics=['summary','review','receipts','plan','team','sales','goals','economics'];
+ let topic=null;
+ if(!q)topic=previous;
+ else if(/кассов|разрыв|денежн.*остат|хватит.*денег|ликвид/.test(q))topic='cash';
+ else if(/план(?!инг)|выполнен.*процент|процент.*выполн|недовыполн|перевыполн/.test(q)&&!/план.*работ|задач|завтра|кассов|отста|кто|сотрудник|кпи|kpi/.test(q))topic='plan';
+ else if(/дебитор|должник|долг|просроч.*плат|взыск|не оплат|не заплат|не внес/.test(q))topic='debt';
+ else if(/зарплат|фот|оклад|расход|преми|прибыл|рентабель/.test(q))topic='economics';
+ else if(/(?:ожида|будут|будет|предстоит|должн[ыоа]?|запланир|обещан|график).*(?:оплат|платеж|поступ|деньг)|(?:оплат|платеж|поступ).*(?:ожида|будут|будет|завтра|по графику)/.test(q))topic='cash';
+ else if(/кто.*(?:лидирует|лучше|больше всего|меньше всего|самый|самая)|рейтинг.*сотрудник/.test(q))topic='team';
+ else if(/оплат|платеж|заплат|внесли|взнос|поступлен|поступил|собрал|сбор денег|выручк|пришл[ои].*деньг|деньг.*пришл|сколько.*(?:собра|получ|заработ|принес)|(?:получили|получено|поступило).*денег/.test(q))topic='receipts';
+ else if(/ворон|конверс|консультац|отказ|источник|продаж/.test(q))topic='sales';
+ else if(/гпх|кадр|продл|испытательн|договор.*сотрудник/.test(q))topic='hr';
+ else if(/экономик|рентабель|прибыл|фот|зарплат|расход|теря.*деньг/.test(q))topic='economics';
+ else if(/планинг|план.*работ|задач|завтра/.test(q))topic='planning';
+ else if(/kpi|кпи|отста|эффектив|команд|сотрудник/.test(q))topic='team';
+ else if(/цел|развит/.test(q))topic='goals';
+ else if(/новых клиент|новые клиент|сколько.*клиент|сколько.*договор|заключил|подписал|сколько.*сделок/.test(q))topic='review';
+ else if(hasPeriod&&broad)topic='review';
+ else if(follow||idx>=0&&q.split(' ').length<=4)topic=historicalTopics.includes(previous)&&previous!=='summary'?previous:'review';
+ else if(/обзор|сводк|ситуац|отчет|как дел|анализ|итоги|результат/.test(q))topic=hasPeriod?'review':'summary';
+ const query=idx>=0?{topic,period:'month',calendarMonth:idx+1,...(year?{year:Number(year)}:{})}:{topic,period};
+ return query;
+}
+export function assistantSelectedMonth(query,selected,today){
+ const now=today.slice(0,7);
+ if(query.calendarMonth){const mm=String(query.calendarMonth).padStart(2,'0');let year=query.year||Number(now.slice(0,4));if(!query.year&&mm>now.slice(5))year--;return year+'-'+mm;}
+ if(query.period==='lastMonth'){const d=new Date(now+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-1);return d.toISOString().slice(0,7)}
+ return selected;
+}
+
+
+// Resolve follow-ups against the last successful answer, never against a failed request.
+export function assistantDialogue(text,selected,today,last=null,selectedTopic='summary'){
+ const q=String(text||'').trim().toLowerCase().replace(/ё/g,'е');
+ const previous=last?.topic||selectedTopic;
+ const query=resolveAssistantQuestion(text,previous);
+ const named=query.calendarMonth||query.period!=='month'||/месяц|месяце/.test(q);
+ const continuation=/^(?:а|и|ну|тогда|так|а еще)\s+|^(?:кто|сколько именно|а сколько|подробнее|почему|за счет чего|как именно|из них)(?:\s|[?!.,]|$)/.test(q);
+ const monthOnly=['team','sales','goals','economics','summary'];
+ if(!query.topic&&last&&/^(?:а |и |ну )?(?:подробнее|детальнее|почему|за счет чего|сколько именно|сколько|кто|какие клиенты|а сколько)[?!. ]*$/.test(q))query.topic=previous;
+ if(!query.topic)return {topic:null,month:selected,period:'month'};
+ let month=assistantSelectedMonth(query,selected,today),period=query.period==='lastMonth'?'month':query.period;
+ if(!named&&last&&continuation){
+  month=last.month;
+  period=last.period||'month';
+ }
+ if(/(?:этот|этом|текущ).*месяц/.test(q)){month=today.slice(0,7);period='month';}
+ if(['today','yesterday','tomorrow','week','lastWeek'].includes(period)){
+  const d=new Date(today+'T00:00:00Z');
+  if(period==='yesterday')d.setUTCDate(d.getUTCDate()-1);
+  if(period==='tomorrow')d.setUTCDate(d.getUTCDate()+1);
+  if(period==='lastWeek')d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7)-7);
+  if(period==='week')d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));
+  month=d.toISOString().slice(0,7);
+ }
+ if(query.topic==='cash'&&/оплат|платеж|поступ|взнос/.test(q)&&!/кассов|разрыв|ликвид/.test(q))query.topic='expected';
+ if(query.topic==='receipts'&&period==='tomorrow')query.topic='expected';
+ if(monthOnly.includes(query.topic)&&period!=='month'){
+  if(query.topic==='summary')query.topic='review';
+  else return {topic:query.topic,month,period:'month',notice:'Этот показатель доступен помесячно. Показан соответствующий месяц.'};
+ }
+ return {topic:query.topic,month,period};
+}
